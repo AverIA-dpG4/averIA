@@ -1,0 +1,1 @@
+#Fichero usado para programar la división del texto extraido en en ingest.py

@@ -1,0 +1,1 @@
+#Fichero usado para la preparación de los PDF eliminando información extra no necesaria como espacios
