@@ -1,11 +1,20 @@
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
 
 
 class TextChunker:
 
     def __init__(self, chunk_size=1000, chunk_overlap=150):
-        self.splitter = RecursiveCharacterTextSplitter(
+        self.header_splitter = MarkdownHeaderTextSplitter(
+            headers_to_split_on=[
+                ("#", "document"),
+                ("##", "section"),
+                ("###", "subsection")
+            ],
+            strip_headers=False
+        )
+
+        self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap
         )
@@ -15,15 +24,17 @@ class TextChunker:
 
         for page in pages:
             page_number = page["page_number"]
-            text = page["text"]
+            markdown_text = page["text"]
 
-            parts = self.splitter.split_text(text)
+            sections = self.header_splitter.split_text(markdown_text)
+            parts = self.text_splitter.split_documents(sections)
 
             for index, part in enumerate(parts):
                 chunk = {
                     "chunk_id": f"p{page_number}_c{index}",
-                    "text": part,
+                    "text": part.page_content,
                     "metadata": {
+                        **part.metadata,
                         "page": page_number,
                         "source_file": source_file
                     }
