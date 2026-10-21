@@ -3,3 +3,4 @@ sentence-transformers>=2.2.2
 faiss-cpu>=1.7.4
 pyyaml>=6.0.1
 pydantic>=2.5.0
+Flet>=0.25.2
