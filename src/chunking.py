@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-
-
 from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
-
 
 class TextChunker:
 
@@ -45,6 +41,3 @@ class TextChunker:
                 chunks.append(chunk)
 
         return chunks
-=======
-#Fichero usado para programar la división del texto extraido en en ingest.py
->>>>>>> 01085d16e925ebb6be029042f97ae6336ee4df64
