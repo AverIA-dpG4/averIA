@@ -1,7 +1,8 @@
 
 import pymupdf  # PyMuPDF
-from typing import List, Dict, Any
+from typing import Dict, List, Any
 import re
+from collections import Counter
 
 class PDFIngestor:
     def __init__(self, pdf_path: str):
@@ -26,23 +27,61 @@ class PDFIngestor:
         return extracted_pages
 
     def _clean_page_text(self, page: pymupdf.Page) -> str:
-        #Obtener bloques de texto (tupla: x0, y0, x1, y1, text, block_no, block_type)
-        # block_type == 0 indica bloque de texto (evita imágenes o gráficos)
-        blocks = [b[4] for b in page.get_text("blocks") if b[6] == 0]
-        
-        cleaned_blocks = []
-        for block in blocks:
-            #eliminar guiones de final de linea que dividen palabras
-            text = re.sub(r'(\w+)-\n(\w+)', r'\1\2', block)
-            
-            #reemplazar saltos simples dentro del mismo bloque por espacios
-            text = re.sub(r'(?<!\n)\n(?!\n)', ' ', text)
-            
-            #normalizar múltiples espacios dentro del texto
-            text = re.sub(r'[ \t]+', ' ', text).strip()
-            
-            if text:
-                cleaned_blocks.append(text)
+        # El formato dict conserva el tamaño de fuente de cada línea.
+        text_blocks = [
+            block for block in page.get_text("dict")["blocks"]
+            if block.get("type") == 0
+        ]
+        block_sizes = [
+            self._block_font_size(block)
+            for block in text_blocks
+            if self._block_font_size(block) is not None
+        ]
+        if not block_sizes:
+            return ""
 
-        #unir bloques con salto doble (\n\n) para preservar la estructura de párrafos que puede usar el chunker
+        body_size = Counter(block_sizes).most_common(1)[0][0]
+        heading_levels = {
+            size: "#" * (index + 1)
+            for index, size in enumerate(
+                sorted({size for size in block_sizes if size > body_size}, reverse=True)
+            )
+            if index < 3
+        }
+
+        cleaned_blocks = []
+        for block in text_blocks:
+            raw_text = "\n".join(
+                "".join(span["text"] for span in line.get("spans", []))
+                for line in block.get("lines", [])
+            )
+            text = self._clean_block_text(raw_text)
+            if not text:
+                continue
+
+            font_size = self._block_font_size(block)
+            heading = heading_levels.get(font_size)
+            cleaned_blocks.append(f"{heading} {text}" if heading else text)
+
+        # Los saltos dobles preservan los párrafos y permiten que el chunker
+        # interprete las jerarquías Markdown.
         return "\n\n".join(cleaned_blocks)
+
+    @staticmethod
+    def _block_font_size(block: Dict[str, Any]) -> float | None:
+        sizes = [
+            span["size"]
+            for line in block.get("lines", [])
+            for span in line.get("spans", [])
+            if span.get("text", "").strip()
+        ]
+        return max(sizes) if sizes else None
+
+    @staticmethod
+    def _clean_block_text(text: str) -> str:
+        # Eliminar guiones de final de línea que dividen palabras.
+        text = re.sub(r"(\w+)-\n(\w+)", r"\1\2", text)
+        # Reemplazar saltos simples dentro del mismo bloque por espacios.
+        text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)
+        #normalizar múltiples espacios dentro del texto.
+        return re.sub(r"[ \t]+", " ", text).strip()
