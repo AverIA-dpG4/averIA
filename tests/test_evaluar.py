@@ -1,7 +1,7 @@
 """Tests del evaluador (no evalúan AverIA). Sin red ni credenciales."""
 import pytest
 
-from src.evaluation.evaluar import ejecutar, leer, resumen
+from src.evaluation.evaluar import celda, ejecutar, leer, resumen
 
 PREGUNTAS = "data/evaluation/ejemplo_simulado.csv"
 
@@ -28,11 +28,24 @@ def test_resumen_cuenta_correctas_incorrectas_y_pendientes(tmp_path):
         resumen(salida)
 
 
+def test_respuestas_de_varias_lineas(tmp_path):
+    entrada = tmp_path / "p.csv"
+    entrada.write_text('pregunta;respuesta_esperada\n¿Uno?;"línea 1\nlínea 2"\n¿Dos?;b\n', encoding="utf-8")
+    filas = leer(entrada)
+    assert [f["respuesta_esperada"] for f in filas] == ["línea 1\nlínea 2", "b"]
+    assert leer(ejecutar(entrada, resultados=tmp_path))[0]["respuesta_esperada"] == "línea 1\nlínea 2"
+
+
 def test_rechaza_csv_sin_columnas(tmp_path):
     malo = tmp_path / "malo.csv"
     malo.write_text("pregunta,respuesta_esperada\nhola,adiós\n", encoding="utf-8")
     with pytest.raises(ValueError):
         leer(malo)
+
+
+def test_celda_neutraliza_formulas():
+    assert celda('=HYPERLINK("http://x")') == '\'=HYPERLINK("http://x")'
+    assert celda("Parpadea.") == "Parpadea."
 
 
 def test_no_sobrescribe_ejecuciones(tmp_path):

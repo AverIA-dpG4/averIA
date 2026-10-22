@@ -25,7 +25,7 @@ def leer(path, columnas=ENTRADA):
         texto = Path(path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:  # CSV guardado por Excel sin UTF-8
         texto = Path(path).read_text(encoding="cp1252")
-    reader = csv.DictReader(texto.splitlines(), delimiter=";")
+    reader = csv.DictReader(texto.splitlines(keepends=True), delimiter=";")  # conserva saltos dentro de comillas
     filas = list(reader)
     faltan = [c for c in columnas if c not in (reader.fieldnames or [])]
     if faltan:
@@ -34,6 +34,11 @@ def leer(path, columnas=ENTRADA):
         if not (fila["pregunta"] or "").strip():
             raise ValueError(f"{path}: fila {n} sin pregunta")
     return filas
+
+
+def celda(valor):
+    """Evita que Excel interprete como fórmula un texto que empieza por = + - @."""
+    return "'" + valor if valor[:1] in ("=", "+", "-", "@", "\t", "\r") else valor
 
 
 def ejecutar(path, adaptador="src.evaluation.simulado:ask", resultados="results"):
@@ -59,7 +64,7 @@ def ejecutar(path, adaptador="src.evaluation.simulado:ask", resultados="results"
             except Exception as e:  # un fallo no detiene las demás preguntas
                 out["error"] = f"{type(e).__name__}: {e}"
                 out["correcta"] = "no"
-            writer.writerow(out)
+            writer.writerow({k: celda(v) for k, v in out.items()})
             f.flush()
     return salida
 
