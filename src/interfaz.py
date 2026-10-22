@@ -6,7 +6,7 @@ def crear_vista_login(evento_entrar=None):
         controls=[
             ft.Column(
                 controls=[
-                    ft.Icon(ft.icons.ENGINEERING, size=80, color=ft.colors.BLUE_400),
+                    ft.Icon(ft.icons.ENGINEERING, size=80, color=ft.colors.PRIMARY),
                     ft.Text("AverIA", size=30, weight="bold"),
                     ft.TextField(label="Usuario", width=300, border_radius=15),
                     ft.TextField(label="Contraseña", password=True, can_reveal_password=True, width=300, border_radius=15),
@@ -26,7 +26,7 @@ def crear_vista_login(evento_entrar=None):
         ]
     )
 
-def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None):
+def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None, evento_ajustes=None):
     menu_lateral = ft.NavigationDrawer(
         controls=[
             ft.Container(height=20),
@@ -44,7 +44,7 @@ def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None):
         auto_scroll=True,
         controls=[
             ft.Row([
-                ft.Icon(ft.icons.SMART_TOY, color=ft.colors.BLUE_400, size=30),
+                ft.Icon(ft.icons.SMART_TOY, color=ft.colors.PRIMARY, size=30),
                 ft.Container(
                     content=ft.Text("¡Hola! Soy tu asistente de taller. Sube una foto del manual, usa el micrófono o escribe un código de error."),
                     bgcolor=ft.colors.SURFACE_VARIANT,
@@ -87,16 +87,46 @@ def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None):
             title=ft.Text("AverIA", weight="bold"),
             center_title=True,
             bgcolor=ft.colors.BACKGROUND,
+            actions=[ft.IconButton(icon=ft.icons.SETTINGS, on_click=evento_ajustes)]
         ),
         controls=[
             zona_chat,
             barra_inferior
         ]
     )
+def crear_vista_ajustes(evento_volver, evento_cambiar_tema, evento_cambiar_color, es_oscuro):
+    def crear_boton_color(color_hex, nombre):
+        return ft.ElevatedButton(text=nombre, bgcolor=color_hex, color=ft.colors.WHITE, on_click=lambda e: evento_cambiar_color(color_hex))
+
+    return ft.View(
+        "/ajustes",
+        appbar=ft.AppBar(title=ft.Text("Perfil y Ajustes", weight="bold"), leading=ft.IconButton(icon=ft.icons.ARROW_BACK, on_click=evento_volver)),
+        padding=20,
+        controls=[
+            ft.ListTile(leading=ft.CircleAvatar(content=ft.Icon(ft.icons.PERSON), width=60, height=60), title=ft.Text("Mecánico Experto", weight="bold"), subtitle=ft.Text("ID: TALLER-001")),
+            ft.Divider(height=40, thickness=1),
+            ft.Text("Apariencia", weight="bold", color=ft.colors.PRIMARY),
+            ft.Switch(label="Modo Oscuro", value=es_oscuro, on_change=evento_cambiar_tema, active_color=ft.colors.PRIMARY),
+            ft.Divider(height=40, thickness=1),
+            ft.Text("Color Principal", weight="bold", color=ft.colors.PRIMARY),
+            ft.Row(wrap=True, controls=[
+                crear_boton_color(ft.colors.BLUE, "Azul"), crear_boton_color(ft.colors.RED, "Rojo"), 
+                crear_boton_color(ft.colors.GREEN, "Verde"), crear_boton_color(ft.colors.ORANGE, "Naranja")
+            ])
+        ]
+    )
+
 
 def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
-    
+    page.theme = ft.Theme(color_scheme_seed=ft.colors.BLUE)
+    def cambiar_tema(e):
+        page.theme_mode = ft.ThemeMode.LIGHT if page.theme_mode == ft.ThemeMode.DARK else ft.ThemeMode.DARK
+        page.update()
+
+    def cambiar_color(color_hex):
+        page.theme = ft.Theme(color_scheme_seed=color_hex)
+        page.update()
     def cambiar_ruta(ruta):
         page.views.clear()
         
@@ -104,7 +134,15 @@ def main(page: ft.Page):
             page.views.append(crear_vista_login(evento_entrar=lambda e: page.go("/chat")))
             
         elif page.route == "/chat":
-            page.views.append(crear_vista_chat())
+             page.views.append(crear_vista_chat(evento_ajustes=lambda e: page.go("/ajustes")))
+        elif page.route == "/ajustes": 
+            page.views.append(crear_vista_ajustes(
+                evento_volver=lambda e: page.go("/chat"),
+                evento_cambiar_tema=cambiar_tema,
+                evento_cambiar_color=cambiar_color,
+                es_oscuro=(page.theme_mode == ft.ThemeMode.DARK)
+            ))
+        page.update()
             
         page.update()
 
