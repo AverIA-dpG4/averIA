@@ -1,1 +1,57 @@
-
+pregunta;respuesta
+¿Cuál es el estado del documento HTM240-PRC-003-VERIFICACIÓN DE LA BOMBA AUXILIAR A VERSIÓN 1.0?;SUSTITUIDO POR EL HTM240-PRC-003 VERIFICACIÓN DE LA BOMBA AUXILIAR A VERSIÓN 1.0 información encontrada en  HTM240-PRC-003-VERIFICACIÓN DE LA BOMBA AUXILIAR A VERSIÓN 1.0
+¿Qué es lo que tiene modíficado el documento HTM240-MNT-001 Plan de mantenimiento preventivo versión antigua?; Está versión informa que la sustitución completa del refrigerante de los 3 circuitos térmicos(CIR-01, CIR-02, CIR-03) debe realizarse cada 80.000 km o 60 meses, lo que ocurra primero, pero según la versión vigente del plan de mantenimiento tiene actualizados las cifras, en vez de cada 80.000 km tiene que ser cada 60.000 km o en vez de 60 meses debe ser cada 48 meses.
+¿Cuál es la función de thermoDrive HTM-240?;Su función es mantener cada susbsistema del vehículo -el motor de combustión, la batería de alta tensión y la electrónica de potencia- dentro de su ventana de temperatura óptima, repartiendo o disipando el calor generado en cada momento según las condiciones de conducción, la temperatura ambiente y el estado de carga del vehículo. Según el documento HTM240-MAN-001.
+¿Cuáles son los objetivos simultáneos del sistema(ThermoDrive HTM-240) que a menudo entran en tensión entre sí?; Protección térmica, Eficiencia energética y Confort Según el documento HTM240-MAN-001.
+defíneme el objetico del sistema (ThermoDrive HTM-240) llamado Protección térmica; Protección térmica: evitar que ningún componente supere su temperatura limite de seguridad. Definido por el documento HTM240-MAN-001.
+¿Quién es el responsable de arbitrar los 3 objetivos del sistema (ThermoDrive HTM-240)?; La unidad de Control Térmico(TCU, componenete CMP-13) es la responsable de arbitrar estos tres objeticos en tiempo real, decidiendo en cada instante como distribuir el flujo de refrigerante entre los 3 circuitos térmicos del vehículo.Según el documento HTM240-MAN-001.
+Citame y defíneme elos circuitos térmicos del sistema (ThermoDrive HTM-240)?;Se organiza en tres circuitos independientes pero interconectables:
+• CIR-01 — Circuito térmico del motor de combustión: refrigera el bloque motor,
+gestiona el intercambiador aceite-refrigerante (CMP-11) y alimenta el calentador PTC
+(CMP-12) y el radiador principal (CMP-05).
+• CIR-02 — Circuito térmico de la batería de alta tensión: mantiene el pack de
+baterías dentro de su ventana óptima (15-35 °C) mediante una bomba eléctrica dedi
+cada (CMP-02), un intercambiador batería-refrigerante (CMP-10) y el radiador auxiliar
+de baja temperatura (CMP-06).
+• CIR-03 —Circuito de refrigeración de la electrónica de potencia: protege el inver
+sor y el convertidor DC-DC mediante una segunda bomba eléctrica (CMP-03), compar
+tiendo el radiador auxiliar CMP-06 con el circuito de batería. adquirí la información en el documento HTM240-MAN-001.
+¿Qué hacen los circuitos con los que el sistema se organiza (ThermoDrive HTM-240)?;Estos tres circuitos convergen en la válvula distribuidora de cuatro vías (CMP-04), un
+componente clave que permite a la TCU interconectar circuitos cuando conviene. adquirí la información en el documento HTM240-MAN-001.
+¿Qué hace el vaso de expansión(CMP-07)?;  absorbe las variaciones de volumen del refrigerante y permite la purga de aire del circuito motor. información aportada por documento HTM240-MAN-001.
+¿Cuándo  el termostato deriva parte del caudal hacia el radiador principal?;Una vez alcanzada la temperatura de apertura 92ºC
+¿Cuándo el electroventilador CMP-09 puede forzar la disipación del calor?; si la velocidad del aire relativo es insuficiente
+¿Hasta que temperatura debe permanecer el termostato cerrado?;Hasta los 92ºC+2ºC.
+¿En que modo debe estar el refrigerante del circuito motor(CIR-01)?;Debe estar en condiciones normales de motor frío y batería en rango.
+¿Qué hace la bomba mecánica(CMPCMP-01)?;impulsa el fluido a través del bloque motor y el intercambiador de aceite(CMP-11),evitando el radiador principal para alcanzar antes la temperatura de trabajo.
+¿Qué evita la bomba mecánica(CMP-01)?;el radiador principal
+¿Para qué evita la bomba mecánica(CMP-01)?;Para alcanzar antes la temperatura de trabajo
+¿Cuándo el circuito de batería mantiene su propia bomba eléctrica(CMP-02)?; Siempre que el pack de baterías esté en uso, cargando o siendo climatizado.
+¿Por dónde pasa el refrigerante en el flujo del refrigerante?; por el intercambiador batería-refrigerante (CMP-10) y, si la temperatura lo requiere, por el radiador auxiliar (CMP-06), compartido con el circuito de electrónica de potencia (CIR-03).
+¿Cuál es la relación entre los tre circuitos térmicos?;Aunque cada circuito tiene su propia bomba y su propio intercambiador principal, existen tres
+puntos de interacción documentados:• Interconexión térmica motor–batería a través de la válvula CMP-04, activa únicamente en modo de calentamiento en frío (ver apartado 6).
+• Radiador auxiliar compartido (CMP-06) entre el circuito de batería (CIR-02) y el circuito
+de electrónica de potencia (CIR-03): ambos circuitos ceden calor al mismo radiador,
+por lo que una obstrucción en CMP-06 puede manifestarse simultáneamente como sobretemperatura de batería y sobretemperatura de inversor.
+• Comunicación de estado vía CAN: aunque no hay intercambio físico de refrigerante entre CIR-01 y CIR-03, la TCU utiliza la temperatura del motor como variable de entrada
+para decidir si el electroventilador debe priorizar el radiador principal o el auxiliar
+cuando ambos lo requieren a la vez.
+¿Por qué se EXPLICA la Relación entre los tres circuitos térmicos?; por qué un fallo en un componente compartido (como el electroventilador CMP-09 o su módulo de mando CMP-22) puede producir síntomas en más de un circuito simultáneamente, y por qué el manual de diagnóstico (HTM240-DIA-001) incluye un árbol específico para la activación simultánea de varios testigos.
+¿En las condiciones normales de operación cuál es el rango normal y magnitud del CIR-01?;
+Magnitud: Temperatura de salida de culata
+Rango normal: 85 – 98 °C
+¿En las condiciones normales de operación cuál es el rango normal y magnitud del CIR-01 y del CIR-02?; 
+Magnitud:Presión de circuito(CIR-01),Temperatura media de módulos(CIR-02)
+Rango normal: 1.0 – 1.6 bar(CIR-01), 15 – 35 °C(CIR-02)
+¿En que condiciones las bombas eléctricas(CMP-02, CMP-03) y el electroventilador tienen que estar activas y quién las activa?; Al detener el vehiculo y si las temperaturas registradas al apagar el contacto superan un umbral, la activa la TCU durante un periodo breve.
+¿Cuáles son las diferencias entre versiones del sistema?; El sistema ThermoDrive HTM-240 existe en tres versiones con diferencias controladas que
+deben tenerse en cuenta al diagnosticar:
+• V1.0: versión inicial. Sensor de temperatura de batería (CMP-15) con referencia STB100.
+Calentador PTC de 3 kW.
+• V1.1: el boletín HTM240-BOL-002 actualiza el valor nominal de corriente de la bomba auxiliar
+A (CMP-02) y sustituye la versión inicial del procedimiento HTM240-PRC-003.
+• V2.0: sensor de temperatura de batería actualizado a referencia ST-B200 (mayor precisión).Calentador PTC actualizado a 5 kW. Se elimina el sensor de presión dedicado del
+circuito de batería, cuya función se fusiona en el sensor de caudal CMP-18. Software de
+la TCU actualizado a v2.0, lo que cambia el significado del código HTM-0142 respecto
+a versiones anteriores (ver HTM240-DTC-001 y HTM240-BOL-003).
+¿Qué significa TCU y qué función desempeña en el sistema ThermoDrive HTM-240?;EN el glosario básico que se encuentra en el HTM240-001 es la unidad de Control Térmico, cerebro del sistema ThermoDrive.
