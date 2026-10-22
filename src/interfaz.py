@@ -26,7 +26,7 @@ def crear_vista_login(evento_entrar=None):
         ]
     )
 
-def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None, evento_ajustes=None):
+def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None, evento_ajustes=None, evento_subir_doc=None):
     menu_lateral = ft.NavigationDrawer(
         controls=[
             ft.Container(height=20),
@@ -67,6 +67,7 @@ def crear_vista_chat(evento_enviar=None, evento_foto=None, evento_audio=None, ev
         padding=ft.padding.only(left=5, right=5, bottom=10, top=5),
         content=ft.Row(
             controls=[
+                ft.IconButton(icon=ft.icons.ATTACH_FILE, icon_color=ft.colors.GREY_400, tooltip="Subir documento", on_click=evento_subir_doc),
                 ft.IconButton(icon=ft.icons.CAMERA_ALT, icon_color=ft.colors.GREY_400, on_click=evento_foto),
                 ft.IconButton(icon=ft.icons.MIC, icon_color=ft.colors.GREY_400, on_click=evento_audio),
                 campo_texto,
@@ -123,7 +124,11 @@ def main(page: ft.Page):
     def cambiar_tema(e):
         page.theme_mode = ft.ThemeMode.LIGHT if page.theme_mode == ft.ThemeMode.DARK else ft.ThemeMode.DARK
         page.update()
-
+    def al_seleccionar_archivo(e: ft.FilePickerResultEvent):
+        if e.files:
+            print(f"Archivo seleccionado: {e.files[0].name}")
+    selector_archivos = ft.FilePicker(on_result=al_seleccionar_archivo)
+    page.overlay.append(selector_archivos)
     def cambiar_color(color_hex):
         page.theme = ft.Theme(color_scheme_seed=color_hex)
         page.update()
@@ -143,9 +148,6 @@ def main(page: ft.Page):
                 es_oscuro=(page.theme_mode == ft.ThemeMode.DARK)
             ))
         page.update()
-            
-        page.update()
-
     page.on_route_change = cambiar_ruta
     page.go("/")
 if __name__ == "__main__":
