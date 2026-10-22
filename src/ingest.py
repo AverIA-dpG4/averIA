@@ -1,4 +1,4 @@
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 from typing import List, Dict, Any
 import re
 
@@ -9,7 +9,7 @@ class PDFIngestor:
     def extract_pages(self) -> List[Dict[str, Any]]:
         extracted_pages = []
 
-        with fitz.open(self.pdf_path) as doc:
+        with pymupdf.open(self.pdf_path) as doc:
             for page_num in range(len(doc)):
                 page = doc[page_num]
                 
@@ -24,7 +24,7 @@ class PDFIngestor:
 
         return extracted_pages
 
-    def _clean_page_text(self, page: fitz.Page) -> str:
+    def _clean_page_text(self, page: pymupdf.Page) -> str:
         #Obtener bloques de texto (tupla: x0, y0, x1, y1, text, block_no, block_type)
         # block_type == 0 indica bloque de texto (evita imágenes o gráficos)
         blocks = [b[4] for b in page.get_text("blocks") if b[6] == 0]
