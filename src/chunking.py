@@ -50,7 +50,10 @@ class TextChunker:
                     doc_id = re.search(r"HTM240-[A-Z]+-\d{3}", title)
 
                     if level == 1 and doc_id:
-                        doc_metadata = {"document": doc_id.group()}
+                        doc_metadata = {
+                            "document": doc_id.group(),
+                            "document_type": doc_id.group().split("-")[1]
+                        }
 
                         if "SUSTITUIDO" in title.upper():
                             doc_metadata["status"] = "obsolete"
@@ -60,18 +63,40 @@ class TextChunker:
                     doc_id = re.search(r"Documento:\s*(HTM240-[A-Z]+-\d{3})", line)
                     version = re.search(r"Versión:\s*(\d+\.\d+)", line)
                     status = re.search(r"Estado:\s*(Vigente|Obsoleto)", line, re.I)
+                    date = re.search(r"Fecha:\s*(\d{4}-\d{2}-\d{2})", line)
+                    applicability = re.search(
+                        r"(Aplicable a|Aplicabilidad histórica):\s*([^|]+)",
+                        line, re.I
+                    )
 
+                    #guardar los metadatos en el diccionario de metadatos del documento
                     if doc_id:
                         doc_metadata["document"] = doc_id.group(1)
+                        doc_metadata["document_type"] = doc_id.group(1).split("-")[1]
+
                     if version:
                         doc_metadata["document_version"] = version.group(1)
+
                     if status:
                         doc_metadata["status"] = (
                             "current" if status.group(1).lower() == "vigente"
                             else "obsolete"
                         )
+
                     if version and "obsoleta" in line.lower():
                         doc_metadata["status"] = "obsolete"
+
+                    if date:
+                        doc_metadata["date"] = date.group(1)
+
+                    if applicability:
+                        versions = re.findall(r"V\d+\.\d+", applicability.group(2))
+                        if versions:
+                            doc_metadata["applicable_versions"] = versions
+                            doc_metadata["applicability_type"] = (
+                                "historical" if "histórica" in applicability.group(1).lower()
+                                else "general"
+                            )
 
                     #añadir la linea junto con su pagina a la seccion actual
                     section_lines.append((line, page_number))
