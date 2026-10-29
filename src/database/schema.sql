@@ -30,8 +30,9 @@ CREATE TABLE IF NOT EXISTS conversacion (
     version_sistema TEXT    CHECK (version_sistema IN ('V1.0', 'V1.1', 'V2.0')),
     creada_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     actualizada_en  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    archivada       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1))
-    borrado       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1))
+    archivada       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1)),
+    -- REQ-17: los chats no se borran de verdad para conservar el registro de auditoría.
+    borrado         INTEGER NOT NULL DEFAULT 0 CHECK (borrado IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS mensaje (

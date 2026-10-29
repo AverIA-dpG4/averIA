@@ -55,6 +55,8 @@ def test_valores_no_permitidos(bd):
     with pytest.raises(sqlite3.IntegrityError):
         bd.execute("INSERT INTO conversacion (usuario_id, version_sistema) VALUES (1, 'V3.0')")
     with pytest.raises(sqlite3.IntegrityError):
+        bd.execute("INSERT INTO conversacion (usuario_id, borrado) VALUES (1, 2)")
+    with pytest.raises(sqlite3.IntegrityError):
         bd.execute("INSERT INTO usuario (email, nombre, password_hash) VALUES ('A@B.es', 'Otra', 'y')")
     with pytest.raises(sqlite3.IntegrityError):
         bd.execute("INSERT INTO mensaje (conversacion_id, rol, contenido, modelo) VALUES (1, 'usuario', 'x', 'llm')")
