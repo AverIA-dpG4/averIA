@@ -1,6 +1,21 @@
 import flet as ft
 
 def crear_vista_login(evento_entrar=None):
+    
+    usuario_input = ft.TextField(label="Usuario", width=300, border_radius=15)
+    password_input = ft.TextField(label="Contraseña", password=True, can_reveal_password=True, width=300, border_radius=15)
+
+    def validar_y_entrar(e):
+        # Comprobamos la longitud de la contraseña (usamos "or ''" por si está vacío)
+        if len(password_input.value or "") < 5:
+            password_input.error_text = "Es necesario tener al menos 5 caracteres"
+            password_input.update()
+        else:
+            password_input.error_text = None
+            password_input.update()
+            if evento_entrar:
+                evento_entrar(e)
+
     return ft.View(
         "/",
         controls=[
@@ -8,15 +23,15 @@ def crear_vista_login(evento_entrar=None):
                 controls=[
                     ft.Icon(ft.icons.ENGINEERING, size=80, color=ft.colors.PRIMARY),
                     ft.Text("AverIA", size=30, weight="bold"),
-                    ft.TextField(label="Usuario", width=300, border_radius=15),
-                    ft.TextField(label="Contraseña", password=True, can_reveal_password=True, width=300, border_radius=15),
+                    usuario_input,
+                    password_input,
                     ft.Container(height=20),
                     ft.ElevatedButton(
                         text="Iniciar Sesión", 
                         width=300, 
                         height=50,
                         style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=15)),
-                        on_click=evento_entrar
+                        on_click=validar_y_entrar # Ahora sí valida antes de entrar
                     )
                 ],
                 alignment=ft.MainAxisAlignment.CENTER,
