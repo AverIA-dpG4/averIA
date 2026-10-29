@@ -18,13 +18,18 @@ class PDFIngestor:
             footer=False
         )
 
-        for page in pages:
+        for page_num, page in enumerate(pages, start=1):
             cleaned_text = page["text"].strip()
 
             if cleaned_text:
                 extracted_pages.append({
-                    "page_number": page["metadata"]["page"],
+                    "page_number": page_num,
                     "text": cleaned_text
                 })
 
+        with open("extracted.md", "w", encoding="utf-8") as f:
+            for page in extracted_pages:
+                f.write(f"\n\n<!-- Página {page['page_number']} -->\n\n")
+                f.write(page["text"])
+                
         return extracted_pages
