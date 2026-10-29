@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from ingest_v2 import PDFIngestor
+from ingest import PDFIngestor
 from chunking import TextChunker
 
 
