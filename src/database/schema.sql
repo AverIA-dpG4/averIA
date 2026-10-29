@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS conversacion (
     creada_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     actualizada_en  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     archivada       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1))
+    borrado       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS mensaje (
