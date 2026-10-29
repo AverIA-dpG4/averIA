@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from langchain_text_splitters import RecursiveCharacterTextSplitter, MarkdownHeaderTextSplitter
 
 class TextChunker:
@@ -21,8 +19,6 @@ class TextChunker:
 
     def create_chunks(self, pages, source_file):
         chunks = []
-        # El nombre del fichero distingue también las versiones sustituidas de un mismo código.
-        document_id = Path(source_file).stem
 
         for page in pages:
             page_number = page["page_number"]
@@ -33,7 +29,7 @@ class TextChunker:
 
             for index, part in enumerate(parts):
                 chunk = {
-                    "chunk_id": f"{document_id}_p{page_number}_c{index}",
+                    "chunk_id": f"p{page_number}_c{index}",
                     "text": part.page_content,
                     "metadata": {
                         **part.metadata,
