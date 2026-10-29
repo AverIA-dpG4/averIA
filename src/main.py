@@ -7,7 +7,7 @@ from chunking import TextChunker
 
 
 def main():
-    pdf_path = Path("data/HTM240_Documentacion_Completa_Alumnos.pdf")
+    pdf_path = Path("data/raw/HTM240_Documentacion_Completa_Alumnos.pdf")
 
     # Extract text from the PDF
     ingestor = PDFIngestor(str(pdf_path))

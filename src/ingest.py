@@ -63,8 +63,7 @@ class PDFIngestor:
             heading = heading_levels.get(font_size)
             cleaned_blocks.append(f"{heading} {text}" if heading else text)
 
-        # Los saltos dobles preservan los párrafos y permiten que el chunker
-        # interprete las jerarquías Markdown.
+        # Los saltos dobles preservan los párrafos y permiten que el chunker interprete las jerarquías Markdown.
         return "\n\n".join(cleaned_blocks)
 
     @staticmethod
