@@ -1,12 +1,22 @@
 
-import pymupdf4llm
+import pymupdf4llm, re
 from typing import Dict, List, Any
+
 
 
 class PDFIngestor:
 
     def __init__(self, pdf_path: str):
         self.pdf_path = pdf_path
+
+
+    @staticmethod
+    def _normalize_ids(text: str) -> str:
+        return re.sub(
+            r"\bHTM240-?([A-Z]+)-?(\d{3})\b",
+            r"HTM240-\1-\2",
+            text
+        )
 
     def extract_pages(self) -> List[Dict[str, Any]]:
         extracted_pages = []
@@ -19,7 +29,7 @@ class PDFIngestor:
         )
 
         for page_num, page in enumerate(pages, start=1):
-            cleaned_text = page["text"].strip()
+            cleaned_text = self._normalize_ids(page["text"].strip())
 
             if cleaned_text:
                 extracted_pages.append({
