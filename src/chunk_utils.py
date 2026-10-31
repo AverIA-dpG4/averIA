@@ -1,0 +1,53 @@
+"""chunk_utils.py: funciones auxiliares de chunking (no dependen de ningún documento concreto)."""
+import re
+from typing import Dict, List
+
+ALL_VERSIONS = ["V1.0", "V1.1", "V2.0"]
+
+
+def _ver_key(v: str):
+    """'V1.1' -> (1, 1). Para ordenar y comparar versiones."""
+    major, minor = v.lstrip("V").split(".")
+    return int(major), int(minor)
+
+
+def parse_fields(text: str) -> Dict[str, str]:
+    """'**Clave:** valor | **Otra:** valor'  ->  {'Clave': 'valor', 'Otra': 'valor'}"""
+    keys = list(re.finditer(r"\*\*([^*]{2,70}?):\*\*\s*", text))
+    fields = {}
+    for i, m in enumerate(keys):
+        end = keys[i + 1].start() if i + 1 < len(keys) else len(text)
+        #cortar el valor en la primera línea en blanco (lo de después es un párrafo, no un campo)
+        value = re.split(r"\n\s*\n", text[m.end():end], maxsplit=1)[0]
+        fields[m.group(1).strip()] = value.replace("\n", " ").strip().strip("|").strip()
+    return fields
+
+
+def parse_versions(text: str) -> List[str]:
+    """Texto libre de aplicabilidad -> lista de versiones ('V1.0', 'V1.1', 'V2.0')."""
+    if not text:
+        return []
+    text = re.split(r"\.\s", text.strip(), maxsplit=1)[0] #solo la primera frase
+    parts = re.split(
+        r"\b(?:no aplica a|no es aplicable a|no retrocompatible con|excepto|salvo)\b",
+        text, maxsplit=1, flags=re.I,
+    )
+    positive = parts[0]
+    negative = parts[1] if len(parts) > 1 else ""
+
+    def expand(chunk: str) -> List[str]:
+        if re.search(r"\btodas?\b", chunk, re.I):
+            return list(ALL_VERSIONS)
+        found = []
+        for m in re.finditer(r"V(\d+)\.(x|\d+)", chunk):
+            if m.group(2) == "x": #por ejemplo V1.x significa V1.0 y V1.1
+                found += [v for v in ALL_VERSIONS if v.startswith(f"V{m.group(1)}.")]
+            else:
+                found.append(f"V{m.group(1)}.{m.group(2)}")
+        if found and re.search(r"posteriores", chunk, re.I): #por ejemplo "V1.1 y posteriores"
+            base = min(found, key=_ver_key)
+            found += [v for v in ALL_VERSIONS if _ver_key(v) >= _ver_key(base)]
+        return found
+
+    versions = set(expand(positive)) - set(expand(negative))
+    return sorted(versions, key=_ver_key)
