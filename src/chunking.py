@@ -2,7 +2,7 @@
 import re
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from typing import Any, Dict, List, Optional, Tuple
-from chunk_utils import parse_fields, parse_versions, ALL_VERSIONS
+from chunk_utils import parse_fields, parse_versions, bullet_fields, ALL_VERSIONS
 
 
 Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
@@ -153,6 +153,59 @@ class TextChunker:
             units.append(Unit("section", number, title, lines))
         return units
 
+
+    def _units_cat(self, d: RawDoc):
+        #una unidad por componente ("CMP-01 — Bomba mecanica...")
+        units = []
+        for title, lines in self._sections(d):
+            m = re.match(r"^(CMP-\d{2})\s*[—-]\s*(.*)$", title)
+            if m:
+                f = bullet_fields([t for t, _ in lines])
+                units.append(Unit("component", m.group(1), title, lines, {
+                    "component_name": m.group(2),
+                    "circuit": f.get("Circuito / ubicación funcional"),
+                    "nominal_values": f.get("Valores nominales"),
+                    "failure_modes": f.get("Posibles modos de fallo"),
+                    "values_version_unspecified": True,
+                }))
+        return units
+
+
+    def _units_dtc(self, d: RawDoc):
+        #un código por unidad, el subsistema viene del subtítulo ### que lo contiene
+        units, subsystem = [], None
+        for text, page in d.lines:
+            m = HEADING_RE.match(text)
+            if m and len(m.group(1)) == 3:
+                subsystem = re.sub(r"^Subsistema:\s*", "", _clean_title(m.group(2)))
+            elif m and len(m.group(1)) == 4:
+                title = _clean_title(m.group(2))
+                code = re.match(r"^(HTM-\d{4})\s*[—-]\s*(.*)$", title)
+                units.append(Unit("dtc", code.group(1), title, [], {"dtc_title": code.group(2), "subsystem": subsystem}))
+            elif units:
+                units[-1].lines.append((text, page))
+
+        #leer los campos de cada código y guardarlos como metadatos
+        for u in units:
+            f = bullet_fields([t for t, _ in u.lines])
+            u.extra.update({
+                "severity": f.get("Severidad"),
+                "recommended_procedure": f.get("Procedimiento recomendado"),
+                "driving_risk": f.get("Riesgo de continuar circulando"),
+                "version_dependent": "Nota de compatibilidad de versión" in f,
+            })
+        return units
+
+
+    def _units_bol(self, d: RawDoc):
+        #el boletín entero es una unidad, con la cabecera dentro del texto
+        affected = d.meta.get("affected_text") or ""
+        return [Unit("bulletin", d.doc_id, d.title, d.lines, {
+            "priority": d.meta.get("priority"),
+            "amends_documents": sorted(set(re.findall(r"HTM240-[A-Z]+-\d{3}", affected))),
+        })]
+    
+
     def _units(self, d: RawDoc):
         #los sustituidos se tratan más adelante
         if d.superseded:
@@ -163,6 +216,9 @@ class TextChunker:
             "OPE": self._units_sections,
             "MNT": self._units_sections,
             "SEG": self._units_sections,
+            "CAT": self._units_cat,
+            "DTC": self._units_dtc,
+            "BOL": self._units_bol,
         }
         builder = builders.get(d.doc_type)
         return builder(d) if builder else []
@@ -171,6 +227,7 @@ class TextChunker:
     def _emit(self, d: RawDoc, u: Unit, source_file: str):
         #texto de la unidad limpio, sin negritas ni líneas en blanco de más
         body = "\n".join(t for t, _ in u.lines).replace("**", "")
+        body = re.sub(r"^#{3,6}\s+(.*?)\s*$", r"\1:", body, flags=re.M) #"### Contenido" -> "Contenido:"
         body = re.sub(r"\n{3,}", "\n\n", body).strip()
         pages = [p for t, p in u.lines if t.strip()]
 
@@ -197,7 +254,7 @@ class TextChunker:
         }
 
         #si la unidad se pasa del máximo, se parte, y parent_id es común a todos los trozos
-        parent_id = f"{d.doc_id}::{u.unit_id}"
+        parent_id = d.doc_id if u.unit_id == d.doc_id else f"{d.doc_id}::{u.unit_id}"
         parts = self.text_splitter.split_text(body) if len(body) > self.max_chars else [body]
 
         chunks = []
@@ -224,4 +281,6 @@ class TextChunker:
     @staticmethod
     def _citation(d: RawDoc, u: Unit) -> str:
         #cómo se cita el chunk en la respuesta
+        if u.unit_id == d.doc_id:
+            return d.doc_id
         return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
