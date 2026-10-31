@@ -1,6 +1,34 @@
 
 import re
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from typing import List, Tuple
+
+
+Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
+
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+
+DOC_RE = re.compile(
+    r"^(?:DOCUMENTO SUSTITUIDO\s*[—-]\s*)?" #prefijo opcional de los documentos sustituidos
+    r"(HTM240-([A-Z]+)-(\d{3}))" #id completo, tipo (PRC), número (001)
+    r"\s*(?:[—-]\s*)?(.*)$" #resto del título
+)
+
+
+#quita los ** y espacios sobrantes que deja el markdown en los títulos.
+def _clean_title(t: str) -> str:
+    return re.sub(r"\s+", " ", t.replace("**", "")).strip(" *")
+
+
+class RawDoc:
+    """Un documento completo (cabecera + todas sus líneas), todavía sin trocear."""
+
+    def __init__(self, doc_id, doc_type, title, superseded):
+        self.doc_id = doc_id
+        self.doc_type = doc_type
+        self.title = title
+        self.superseded = superseded
+        self.lines: List[Line] = []
 
 
 class TextChunker:
@@ -46,6 +74,27 @@ class TextChunker:
         ))
 
         return chunks
+
+    def _split_documents(self, lines: List[Line]) -> List[RawDoc]:
+        docs = []
+        cur = None
+        for text, page in lines:
+            m = HEADING_RE.match(text)
+            if m and len(m.group(1)) <= 2: #título de nivel 1 o 2
+                title = _clean_title(m.group(2))
+                dm = DOC_RE.match(title) if len(m.group(1)) == 2 else None
+                if dm: #si es el inicio de un documento, se crea un nuevo RawDoc          
+                    cur = RawDoc(
+                        dm.group(1), dm.group(2), dm.group(4),
+                        title.upper().startswith("DOCUMENTO SUSTITUIDO"),
+                    )
+                    docs.append(cur)
+                else:  #portada e índice no son documentos
+                    cur = None
+                continue
+            if cur is not None: #si es una línea normal, va al documento actual
+                cur.lines.append((text, page))
+        return docs
 
     def _process_heading(self, heading, headers, doc_metadata):
         level = len(heading.group(1))
