@@ -6,6 +6,7 @@ from chunk_utils import parse_fields, parse_versions, ALL_VERSIONS
 
 
 Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
+MAX_CHARS = 1500 #tamaño máximo de un chunk
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 
@@ -44,47 +45,22 @@ class Unit:
 
 class TextChunker:
 
-    def __init__(self, chunk_size=1000, chunk_overlap=150):
-        self.text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap
-        )
+    def __init__(self, max_chars: int = MAX_CHARS, overlap: int = 150):
+        #el splitter solo trocea las unidades que se pasen del máximo
+        self.text_splitter = RecursiveCharacterTextSplitter(chunk_size=max_chars, chunk_overlap=overlap)
+        self.max_chars = max_chars
 
 
     def create_chunks(self, pages, source_file):
+        #aplanar las páginas en una lista de (línea, página)
+        lines = [(ln.rstrip(), p["page_number"]) for p in pages for ln in p["text"].splitlines()]
+
+        #separar en documentos, leer su cabecera, sacar unidades y convertirlas en chunks
         chunks = []
-        headers = {}
-        doc_metadata = {}
-        section_lines = []
-
-        for page in pages:
-            page_number = page["page_number"]
-
-            for line in page["text"].splitlines():
-                line = line.rstrip()
-
-                heading = re.match(r"^(#{1,6})\s+(.+)$", line)
-
-                if heading:
-                    chunks.extend(self._make_chunks(
-                        section_lines, headers, doc_metadata,
-                        source_file, len(chunks)
-                    ))
-                    section_lines = []
-
-                    headers, doc_metadata = self._process_heading(
-                        heading, headers, doc_metadata
-                    )
-
-                else:
-                    self._extract_metadata(line, doc_metadata)
-                    section_lines.append((line, page_number))
-
-        chunks.extend(self._make_chunks(
-            section_lines, headers, doc_metadata,
-            source_file, len(chunks)
-        ))
-
+        for d in self._split_documents(lines):
+            self._parse_doc_header(d)
+            for unit in self._units(d):
+                chunks.extend(self._emit(d, unit, source_file))
         return chunks
 
 
@@ -177,6 +153,20 @@ class TextChunker:
             units.append(Unit("section", number, title, lines))
         return units
 
+    def _units(self, d: RawDoc):
+        #los sustituidos se tratan más adelante
+        if d.superseded:
+            return []
+        #elegir cómo sacar las unidades según el tipo de documento
+        builders = {
+            "MAN": self._units_sections,
+            "OPE": self._units_sections,
+            "MNT": self._units_sections,
+            "SEG": self._units_sections,
+        }
+        builder = builders.get(d.doc_type)
+        return builder(d) if builder else []
+
 
     def _emit(self, d: RawDoc, u: Unit, source_file: str):
         #texto de la unidad limpio, sin negritas ni líneas en blanco de más
@@ -206,138 +196,32 @@ class TextChunker:
             **u.extra,
         }
 
-        #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
-        embedding_text = "\n".join([
-            f"{d.doc_id} — {d.title}",
-            u.title,
-            f"Versiones: {', '.join(metadata['applicable_versions'])} | Estado: {d.meta['status']}",
-            body,
-        ])
-        return [{
-            "chunk_id": f"{d.doc_id}::{u.unit_id}",
-            "text": f"[{d.doc_id} — {u.title}]\n{body}",
-            "embedding_text": embedding_text,
-            "metadata": metadata,
-        }]
+        #si la unidad se pasa del máximo, se parte, y parent_id es común a todos los trozos
+        parent_id = f"{d.doc_id}::{u.unit_id}"
+        parts = self.text_splitter.split_text(body) if len(body) > self.max_chars else [body]
+
+        chunks = []
+        for i, part in enumerate(parts):
+            meta = {**metadata, "parent_id": parent_id}
+            if len(parts) > 1:
+                meta["part"], meta["parts_total"] = i + 1, len(parts)
+            #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
+            embedding_text = "\n".join([
+                f"{d.doc_id} — {d.title}",
+                u.title,
+                f"Versiones: {', '.join(metadata['applicable_versions'])} | Estado: {d.meta['status']}",
+                part,
+            ])
+            chunks.append({
+                "chunk_id": parent_id if len(parts) == 1 else f"{parent_id}::p{i + 1}",
+                "text": f"[{d.doc_id} — {u.title}]\n{part}",
+                "embedding_text": embedding_text,
+                "metadata": meta,
+            })
+        return chunks
 
 
     @staticmethod
     def _citation(d: RawDoc, u: Unit) -> str:
         #cómo se cita el chunk en la respuesta
         return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
-
-
-    def _process_heading(self, heading, headers, doc_metadata):
-        level = len(heading.group(1))
-        title = heading.group(2).strip("* ")
-
-        doc_id = re.match(
-            r"(?:DOCUMENTO SUSTITUIDO\s*[—-]\s*)?"
-            r"(HTM240-[A-Z]+-\d{3})",
-            title
-        )
-
-        if doc_id:
-            headers = {}
-            doc_metadata = {
-                "document": doc_id.group(1),
-                "document_type": doc_id.group(1).split("-")[1]
-            }
-
-            if "SUSTITUIDO" in title.upper():
-                doc_metadata["status"] = "obsolete"
-
-        headers = {
-            key: value for key, value in headers.items()
-            if key < level
-        }
-        headers[level] = title
-
-        return headers, doc_metadata
-
-
-    def _extract_metadata(self, line, doc_metadata):
-        line = line.replace("**", "")
-
-        patterns = {
-            "document_version": (
-                r"Versión(?: del procedimiento)?:\s*(\d+\.\d+)"
-            ),
-            "date": r"Fecha:\s*(\d{4}-\d{2}-\d{2})",
-            "status": r"Estado:\s*(Vigente|Sustituido|Obsoleto)"
-        }
-
-        for key, pattern in patterns.items():
-            match = re.search(pattern, line, re.I)
-            if match:
-                value = match.group(1)
-
-                if key == "status":
-                    value = (
-                        "current" if value.lower() == "vigente"
-                        else "obsolete"
-                    )
-
-                doc_metadata[key] = value
-
-        applicability = re.search(
-            r"(Aplicable a|Aplicabilidad histórica|Versiones afectadas)"
-            r":\s*([^|]+)",
-            line, re.I
-        )
-
-        if applicability:
-            value = applicability.group(2)
-
-            if re.search(r"todas", value, re.I):
-                versions = ["V1.0", "V1.1", "V2.0"]
-            else:
-                versions = re.findall(
-                    r"V\d+\.\d+",
-                    value.split("Para V1.0")[0]
-                )
-
-            if versions:
-                doc_metadata["applicable_versions"] = versions
-                doc_metadata["applicability_type"] = (
-                    "historical"
-                    if "histórica" in applicability.group(1).lower()
-                    else "general"
-                )
-
-
-    def _make_chunks(
-        self, lines, headers, doc_metadata, source_file, start_id
-    ):
-        if not lines:
-            return []
-
-        text = "\n".join(line for line, _ in lines)
-        pages = [page for _, page in lines]
-
-        parts = self.text_splitter.split_text(text)
-        chunks = []
-
-        for index, part in enumerate(parts):
-            metadata = {
-                **doc_metadata,
-                "section": headers.get(3),
-                "subsection": headers.get(4),
-                "page_start": min(pages),
-                "page_end": max(pages),
-                "source_file": source_file
-            }
-
-            titles = [
-                doc_metadata.get("document", ""),
-                *[headers[k] for k in sorted(headers)]
-            ]
-
-            chunks.append({
-                "chunk_id": f"c{start_id + index}",
-                "text": part,
-                "embedding_text": "\n".join(titles + [part]),
-                "metadata": metadata
-            })
-
-        return chunks
