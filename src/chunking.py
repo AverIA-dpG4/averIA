@@ -1,7 +1,7 @@
 
 import re
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from typing import List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from chunk_utils import parse_fields, parse_versions, ALL_VERSIONS
 
 
@@ -31,6 +31,15 @@ class RawDoc:
         self.superseded = superseded
         self.lines: List[Line] = []
         self.meta = {}
+
+
+class Unit:
+    def __init__(self, unit_type, unit_id, title, lines, extra=None):
+        self.unit_type = unit_type #qué es, por ejemplo "section"
+        self.unit_id = unit_id #cómo se identifica, por ejemplo "9"
+        self.title = title
+        self.lines = lines
+        self.extra = extra or {} #metadatos propios del tipo (de momento vacío)
 
 
 class TextChunker:
@@ -145,6 +154,77 @@ class TextChunker:
 
         #guardar en el documento para usarlo al crear los chunks
         d.meta = m
+
+
+    def _sections(self, d: RawDoc, level: int = 3):
+        #trocear el documento en secciones según los subtítulos (###)
+        out = []
+        for text, page in d.lines:
+            m = HEADING_RE.match(text)
+            if m and len(m.group(1)) == level:
+                out.append((_clean_title(m.group(2)), []))
+            elif out:
+                out[-1][1].append((text, page))
+        return out
+
+
+    def _units_sections(self, d: RawDoc):
+        #una unidad por sección, usando el número del título como id
+        units = []
+        for title, lines in self._sections(d):
+            m = re.match(r"^(\d+(?:\.\d+)*)\.?\s+(.*)$", title)
+            number = m.group(1) if m else title
+            units.append(Unit("section", number, title, lines))
+        return units
+
+
+    def _emit(self, d: RawDoc, u: Unit, source_file: str):
+        #texto de la unidad limpio, sin negritas ni líneas en blanco de más
+        body = "\n".join(t for t, _ in u.lines).replace("**", "")
+        body = re.sub(r"\n{3,}", "\n\n", body).strip()
+        pages = [p for t, p in u.lines if t.strip()]
+
+        #metadatos comunes a todos los chunks + los propios del tipo (u.extra)
+        versions = d.meta.get("applicable_versions")
+        metadata = {
+            "doc_id": d.doc_id,
+            "doc_type": d.doc_type,
+            "doc_title": d.title,
+            "doc_version": d.meta.get("doc_version"),
+            "doc_date": d.meta.get("doc_date"),
+            "status": d.meta["status"],
+            "applicable_versions": versions or list(ALL_VERSIONS),
+            "applicability_source": "declared" if versions else "implicit_all",
+            "applicability_raw": d.meta.get("applicability_raw"),
+            "unit_type": u.unit_type,
+            "unit_id": u.unit_id,
+            "unit_title": u.title,
+            "citation": self._citation(d, u),
+            "page_start": min(pages),
+            "page_end": max(pages),
+            "source_file": source_file,
+            **u.extra,
+        }
+
+        #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
+        embedding_text = "\n".join([
+            f"{d.doc_id} — {d.title}",
+            u.title,
+            f"Versiones: {', '.join(metadata['applicable_versions'])} | Estado: {d.meta['status']}",
+            body,
+        ])
+        return [{
+            "chunk_id": f"{d.doc_id}::{u.unit_id}",
+            "text": f"[{d.doc_id} — {u.title}]\n{body}",
+            "embedding_text": embedding_text,
+            "metadata": metadata,
+        }]
+
+
+    @staticmethod
+    def _citation(d: RawDoc, u: Unit) -> str:
+        #cómo se cita el chunk en la respuesta
+        return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
 
 
     def _process_heading(self, heading, headers, doc_metadata):
