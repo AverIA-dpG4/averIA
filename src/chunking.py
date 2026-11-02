@@ -35,12 +35,13 @@ class RawDoc:
 
 
 class Unit:
-    def __init__(self, unit_type, unit_id, title, lines, extra=None):
+    def __init__(self, unit_type, unit_id, title, lines, extra=None, parent_id=None):
         self.unit_type = unit_type #qué es, por ejemplo "section"
         self.unit_id = unit_id #cómo se identifica, por ejemplo "9"
         self.title = title
         self.lines = lines
         self.extra = extra or {} #metadatos propios del tipo (de momento vacío)
+        self.parent_id = parent_id #unidad mayor a la que pertenece (si no tiene, él mismo)
 
 
 class TextChunker:
@@ -204,6 +205,38 @@ class TextChunker:
             "priority": d.meta.get("priority"),
             "amends_documents": sorted(set(re.findall(r"HTM240-[A-Z]+-\d{3}", affected))),
         })]
+
+
+    def _units_prc(self, d: RawDoc):
+        #un procedimiento = 3 trozos: requisitos, pasos y resultado
+        secs = dict(self._sections(d))
+        groups = {
+            "ficha": ("Requisitos y seguridad", ["Objetivo", "Aplicabilidad", "Perfil autorizado", "Riesgos", "Equipos de protección individual", "Herramientas necesarias", "Condiciones previas"]),
+            "pasos": ("Pasos", ["Pasos"]),
+            "resultado": ("Resultado y verificación", ["Valores esperados", "Criterios de aceptación", "Acción si el resultado no es correcto", "Verificación final", "Documentos relacionados"]),
+        }
+
+        def text_of(name):
+            return " ".join(t for t, _ in secs.get(name, []) if t.strip())
+
+        #metadatos que comparten los 3 trozos
+        apply_raw = text_of("Aplicabilidad")
+        common = {
+            "applicable_versions": parse_versions(apply_raw) or list(ALL_VERSIONS),
+            "applicability_source": "declared",
+            "applicability_raw": apply_raw,
+        }
+
+        #crear las 3 unidades, con el título del procedimiento y el subtítulo como título de la unidad
+        units = []
+        for part, (label, names) in groups.items():
+            lines = []
+            for name in names:
+                if name in secs:
+                    lines.append((f"### {name}", secs[name][0][1]))
+                    lines += secs[name]
+            units.append(Unit("procedure_part", part, f"{d.title} — {label}", lines, dict(common), parent_id=d.doc_id))
+        return units
     
 
     def _units(self, d: RawDoc):
@@ -219,6 +252,7 @@ class TextChunker:
             "CAT": self._units_cat,
             "DTC": self._units_dtc,
             "BOL": self._units_bol,
+            "PRC": self._units_prc,
         }
         builder = builders.get(d.doc_type)
         return builder(d) if builder else []
@@ -254,12 +288,12 @@ class TextChunker:
         }
 
         #si la unidad se pasa del máximo, se parte, y parent_id es común a todos los trozos
-        parent_id = d.doc_id if u.unit_id == d.doc_id else f"{d.doc_id}::{u.unit_id}"
+        chunk_base = d.doc_id if u.unit_id == d.doc_id else f"{d.doc_id}::{u.unit_id}"
         parts = self.text_splitter.split_text(body) if len(body) > self.max_chars else [body]
 
         chunks = []
         for i, part in enumerate(parts):
-            meta = {**metadata, "parent_id": parent_id}
+            meta = {**metadata, "parent_id": u.parent_id or chunk_base}
             if len(parts) > 1:
                 meta["part"], meta["parts_total"] = i + 1, len(parts)
             #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
@@ -270,7 +304,7 @@ class TextChunker:
                 part,
             ])
             chunks.append({
-                "chunk_id": parent_id if len(parts) == 1 else f"{parent_id}::p{i + 1}",
+                "chunk_id": chunk_base if len(parts) == 1 else f"{chunk_base}::p{i + 1}",
                 "text": f"[{d.doc_id} — {u.title}]\n{part}",
                 "embedding_text": embedding_text,
                 "metadata": meta,
