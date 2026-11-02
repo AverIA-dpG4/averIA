@@ -272,6 +272,47 @@ class TextChunker:
         return units 
 
 
+    def _units_adv(self, d: RawDoc):
+        #secciones normales, menos la 1 (tabla de testigos) que va fila a fila
+        units = [u for u in self._units_sections(d) if u.unit_id != "1"]
+        table = next(l for t, l in self._sections(d) if t.startswith("1."))
+        rows = []
+        for text, page in table:
+            if not text.startswith("|") or text.startswith("|---") or text.startswith("|ID|"):
+                continue
+            cells = [c.strip() for c in text[1:-1].split("|")]
+            if cells[0] == "" and rows:
+                #fila partida por el salto de página: unir con la anterior
+                rows[-1][0] = [f"{a} {b}".strip() for a, b in zip(rows[-1][0], cells)]
+            else:
+                rows.append([cells, page])
+        for (id_, name, color, meaning, urgency), page in rows:
+            body = [(f"- **Color:** {color}", page),
+                    (f"- **Significado:** {meaning}", page),
+                    (f"- **Urgencia:** {urgency}", page)]
+            units.append(Unit("indicator", id_, f"{id_} — {name}", body, {"urgency": urgency}))
+        return units
+
+
+    def _units_esq(self, d: RawDoc):
+        units = []
+        for title, lines in self._sections(d):
+            m = re.match(r"^(\d+)\.\s+", title)
+            if not m:
+                continue
+            prose, code, inside = [], [], False
+            for text, page in lines:
+                if text.startswith("```"):
+                    inside = not inside
+                elif inside:
+                    code.append((text, page))
+                elif text.strip():
+                    prose.append((text, page))
+            note = ("Diagrama (código mermaid, sin espacios por la extracción):", prose[0][1])
+            units.append(Unit("diagram", m.group(1), title, prose + [note] + code))
+        return units
+
+
     def _units(self, d: RawDoc):
         #documentos sustituidos
         if d.replaced:
@@ -288,6 +329,8 @@ class TextChunker:
             "PRC": self._units_prc,
             "DIA": self._units_dia,
             "HIS": self._units_his,
+            "ADV": self._units_adv,
+            "ESQ": self._units_esq,
         }
         builder = builders.get(d.doc_type)
         return builder(d) if builder else []
@@ -358,4 +401,4 @@ class TextChunker:
         if u.unit_type == "diagnostic_tree":
             return f"{d.doc_id} > {u.unit_id}"
         
-        return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
+        return f"{d.doc_id} §{u.unit_id}" if u.unit_type in ("section", "diagram") else f"{d.doc_id} › {u.unit_id}"
