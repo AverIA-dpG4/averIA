@@ -25,11 +25,11 @@ def _clean_title(t: str) -> str:
 class RawDoc:
     """Un documento completo (cabecera + todas sus líneas), todavía sin trocear."""
 
-    def __init__(self, doc_id, doc_type, title, superseded):
+    def __init__(self, doc_id, doc_type, title, replaced):
         self.doc_id = doc_id
         self.doc_type = doc_type
         self.title = title
-        self.superseded = superseded
+        self.replaced = replaced
         self.lines: List[Line] = []
         self.meta = {}
 
@@ -56,10 +56,15 @@ class TextChunker:
         #aplanar las páginas en una lista de (línea, página)
         lines = [(ln.rstrip(), p["page_number"]) for p in pages for ln in p["text"].splitlines()]
 
-        #separar en documentos, leer su cabecera, sacar unidades y convertirlas en chunks
-        chunks = []
-        for d in self._split_documents(lines):
+        #leer las cabeceras de todos los documentos y enlazar versiones
+        docs = self._split_documents(lines)
+        for d in docs:
             self._parse_doc_header(d)
+        self._link_versions(docs)
+
+        #sacar las unidades y convertirlas en chunks
+        chunks = []
+        for d in docs:
             for unit in self._units(d):
                 chunks.extend(self._emit(d, unit, source_file))
         return chunks
@@ -108,9 +113,9 @@ class TextChunker:
         #fecha: los boletines la llaman "Fecha de entrada en vigor"
         m["doc_date"] = f.get("Fecha") or f.get("Fecha de entrada en vigor")
 
-        #estado: current por defecto, superseded si es un documento sustituido
+        #estado: current por defecto, replaced si es un documento sustituido
         estado = (f.get("Estado") or "").lower()
-        m["status"] = "superseded" if d.superseded or "sustituido" in estado else "current"
+        m["status"] = "replaced" if d.replaced or "sustituido" in estado else "current"
 
         #versiones aplicables: cada tipo usa un nombre distinto para el campo
         #guardar el texto original y la lista limpia, None si no lo declara (en los PRC aparece en el paso 3)
@@ -124,13 +129,16 @@ class TextChunker:
             m["priority"] = f.get("Prioridad")
             m["affected_text"] = f.get("Documento(s) sustituido(s) o afectado(s)")
 
-        #documentos sustituidos: apuntar por cuál (por ejemplo, "HTM240-MNT-001@1.1")
-        sb = re.search(r"[Ss]ustituido por:\s*\**\s*(HTM240-[A-Z]+-\d{3})\s*v?(\d+\.\d+)", head_text)
-        if sb:
-            m["superseded_by"] = f"{sb.group(1)}@{sb.group(2)}"
-
         #guardar en el documento para usarlo al crear los chunks
         d.meta = m
+
+
+    def _link_versions(self, docs):
+        #enlazar cada documento sustituido con su versión vigente (mismo id)
+        current = {d.doc_id: d for d in docs if not d.replaced}
+        for d in docs:
+            if d.replaced and d.doc_id in current:
+                d.meta["replaced_by"] = f"{d.doc_id}@{current[d.doc_id].meta['doc_version']}"
 
 
     def _sections(self, d: RawDoc, level: int = 3):
@@ -163,10 +171,7 @@ class TextChunker:
             if m:
                 f = bullet_fields([t for t, _ in lines])
                 units.append(Unit("component", m.group(1), title, lines, {
-                    "component_name": m.group(2),
                     "circuit": f.get("Circuito / ubicación funcional"),
-                    "nominal_values": f.get("Valores nominales"),
-                    "failure_modes": f.get("Posibles modos de fallo"),
                     "values_version_unspecified": True,
                 }))
         return units
@@ -182,7 +187,7 @@ class TextChunker:
             elif m and len(m.group(1)) == 4:
                 title = _clean_title(m.group(2))
                 code = re.match(r"^(HTM-\d{4})\s*[—-]\s*(.*)$", title)
-                units.append(Unit("dtc", code.group(1), title, [], {"dtc_title": code.group(2), "subsystem": subsystem}))
+                units.append(Unit("dtc", code.group(1), f"{title} ({subsystem})", [], {"subsystem": subsystem}))
             elif units:
                 units[-1].lines.append((text, page))
 
@@ -192,7 +197,6 @@ class TextChunker:
             u.extra.update({
                 "severity": f.get("Severidad"),
                 "recommended_procedure": f.get("Procedimiento recomendado"),
-                "driving_risk": f.get("Riesgo de continuar circulando"),
                 "version_dependent": "Nota de compatibilidad de versión" in f,
             })
         return units
@@ -221,10 +225,11 @@ class TextChunker:
 
         #metadatos que comparten los 3 trozos
         apply_raw = text_of("Aplicabilidad")
+        level = re.search(r"nivel\s+(\d)", text_of("Perfil autorizado"))
         common = {
             "applicable_versions": parse_versions(apply_raw) or list(ALL_VERSIONS),
             "applicability_source": "declared",
-            "applicability_raw": apply_raw,
+            "authorized_level": int(level.group(1)) if level else None,
         }
 
         #crear las 3 unidades, con el título del procedimiento y el subtítulo como título de la unidad
@@ -237,12 +242,17 @@ class TextChunker:
                     lines += secs[name]
             units.append(Unit("procedure_part", part, f"{d.title} — {label}", lines, dict(common), parent_id=d.doc_id))
         return units
+
+
+    def _units_replaced(self, d: RawDoc):
+        #el documento sustituido entero es una unidad; el id lleva la versión para no chocar con el vigente
+        return [Unit("replaced_doc", f"v{d.meta['doc_version']}", d.title, d.lines, {"replaced_by": d.meta.get("replaced_by")})] 
     
 
     def _units(self, d: RawDoc):
-        #los sustituidos se tratan más adelante
-        if d.superseded:
-            return []
+        #documentos sustituidos
+        if d.replaced:
+            return self._units_replaced(d)
         #elegir cómo sacar las unidades según el tipo de documento
         builders = {
             "MAN": self._units_sections,
@@ -276,7 +286,6 @@ class TextChunker:
             "status": d.meta["status"],
             "applicable_versions": versions or list(ALL_VERSIONS),
             "applicability_source": "declared" if versions else "implicit_all",
-            "applicability_raw": d.meta.get("applicability_raw"),
             "unit_type": u.unit_type,
             "unit_id": u.unit_id,
             "unit_title": u.title,
@@ -317,4 +326,8 @@ class TextChunker:
         #cómo se cita el chunk en la respuesta
         if u.unit_id == d.doc_id:
             return d.doc_id
+        #si es un documento sustituido, se indica que está sustituido
+        if d.replaced:
+            return f"{d.doc_id} v{d.meta['doc_version']} (sustituido)"
+        
         return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
