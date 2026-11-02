@@ -247,7 +247,30 @@ class TextChunker:
     def _units_replaced(self, d: RawDoc):
         #el documento sustituido entero es una unidad; el id lleva la versión para no chocar con el vigente
         return [Unit("replaced_doc", f"v{d.meta['doc_version']}", d.title, d.lines, {"replaced_by": d.meta.get("replaced_by")})] 
-    
+
+
+    def _units_dia(self, d: RawDoc):
+        #cada árbol (4.1 ... 4.12) es una unidad; si se pasa del máximo, _emit la parte
+        units = []
+        for title, lines in self._sections(d):
+            m = re.match(r"^(4\.\d+)\s+(.*)$", title)
+            if m:
+                units.append(Unit("diagnostic_tree", m.group(1), title, lines))
+        return units
+
+
+    def _units_his(self, d: RawDoc):
+        units = []
+        for title, lines in self._sections(d):
+            m = re.match(r"^(HTM-CASO-\d{3})\s*[—-]\s*.*\((V\d\.\d),", title)
+            if m:
+                units.append(Unit("case", m.group(1), title, lines, {
+                    "applicable_versions": [m.group(2)],
+                    "applicability_source": "declared",
+                    "historical": True,
+                }))
+        return units 
+
 
     def _units(self, d: RawDoc):
         #documentos sustituidos
@@ -263,6 +286,8 @@ class TextChunker:
             "DTC": self._units_dtc,
             "BOL": self._units_bol,
             "PRC": self._units_prc,
+            "DIA": self._units_dia,
+            "HIS": self._units_his,
         }
         builder = builders.get(d.doc_type)
         return builder(d) if builder else []
@@ -329,5 +354,8 @@ class TextChunker:
         #si es un documento sustituido, se indica que está sustituido
         if d.replaced:
             return f"{d.doc_id} v{d.meta['doc_version']} (sustituido)"
+        #si es unn documento de tipo DTC
+        if u.unit_type == "diagnostic_tree":
+            return f"{d.doc_id} > {u.unit_id}"
         
         return f"{d.doc_id} §{u.unit_id}" if u.unit_type == "section" else f"{d.doc_id} › {u.unit_id}"
