@@ -347,7 +347,7 @@ class TextChunker:
             "DIC": self._units_dic,
         }
         builder = builders.get(d.doc_type)
-        return builder(d) if builder else []
+        return (builder or self._units_sections)(d)
 
 
     def _emit(self, d: RawDoc, u: Unit, source_file: str):
