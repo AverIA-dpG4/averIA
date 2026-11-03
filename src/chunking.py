@@ -133,6 +133,19 @@ class TextChunker:
         d.meta = m
 
 
+    def _units_dic(self, d: RawDoc):
+        terms = []
+        for text, page in d.lines:
+            m = re.match(r"^\s*-\s+\*\*(.+?)\*\*\s*:\s*(.*)$", text)
+            if m:
+                terms.append([m.group(1).strip(), m.group(2).strip(), page])
+            elif terms and text.strip():
+                #definición partida en dos líneas: unirla a la anterior
+                prev = terms[-1][1]
+                terms[-1][1] = prev[:-1] + text.strip() if prev.endswith("-") else f"{prev} {text.strip()}"
+        return [Unit("term", t, t, [(definition, page)]) for t, definition, page in terms]
+
+
     def _link_versions(self, docs):
         #enlazar cada documento sustituido con su versión vigente (mismo id)
         current = {d.doc_id: d for d in docs if not d.replaced}
@@ -331,6 +344,7 @@ class TextChunker:
             "HIS": self._units_his,
             "ADV": self._units_adv,
             "ESQ": self._units_esq,
+            "DIC": self._units_dic,
         }
         builder = builders.get(d.doc_type)
         return builder(d) if builder else []

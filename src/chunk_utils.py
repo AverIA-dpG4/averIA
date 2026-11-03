@@ -51,3 +51,16 @@ def parse_versions(text: str) -> List[str]:
 
     versions = set(expand(positive)) - set(expand(negative))
     return sorted(versions, key=_ver_key)
+
+
+def bullet_fields(lines: List[str]) -> Dict[str, str]:
+    """viñetas '- **Campo:** valor' -> {'Campo': 'valor'}"""
+    out, cur = {}, None
+    for ln in lines:
+        m = re.match(r"^\s*-\s+\*\*([^*]{2,70}?):\*\*\s*(.*)$", ln)
+        if m:
+            cur = m.group(1).strip()
+            out[cur] = m.group(2).strip()
+        elif cur and ln.strip():
+            out[cur] += " " + ln.strip()
+    return out
