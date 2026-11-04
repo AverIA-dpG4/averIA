@@ -1,3 +1,6 @@
 PyMuPDF
 langchain-text-splitters
+scikit-learn
+chromadb
+sentence_transformers
 pytest
