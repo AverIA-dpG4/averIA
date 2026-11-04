@@ -2,7 +2,7 @@
 import re
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from typing import Any, Dict, List, Optional, Tuple
-from chunk_utils import parse_fields, parse_versions, bullet_fields, ALL_VERSIONS
+from chunk_utils import parse_fields, parse_versions, bullet_fields, extract_refs, ALL_VERSIONS
 
 
 Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
@@ -387,6 +387,7 @@ class TextChunker:
             meta = {**metadata, "parent_id": u.parent_id or chunk_base}
             if len(parts) > 1:
                 meta["part"], meta["parts_total"] = i + 1, len(parts)
+                meta["refs"] = extract_refs(part, exclude={d.doc_id, u.unit_id, f"{d.doc_id}>{u.unit_id}"})
             #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
             embedding_text = "\n".join([
                 f"{d.doc_id} — {d.title}",
