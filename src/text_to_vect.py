@@ -1,4 +1,3 @@
-
 import chromadb
 
 from pathlib import Path
@@ -79,6 +78,10 @@ def crear_base_vectorial():
 
                 if isinstance(value, (str, int, float, bool)):
                     metadata[key] = value
+                elif isinstance(value, (list, tuple)):
+                    # ChromaDB soporta listas de tipos primitivos. Convertimos a lista 
+                    # y filtramos elementos internos si fuera necesario asegurar compatibilidad.
+                    metadata[key] = list(value)
                 else:
                     metadata[key] = str(value)
 
