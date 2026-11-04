@@ -67,6 +67,7 @@ class TextChunker:
         for d in docs:
             for unit in self._units(d):
                 chunks.extend(self._emit(d, unit, source_file))
+        self._link_bulletins(chunks)
         return chunks
 
 
@@ -144,6 +145,26 @@ class TextChunker:
                 prev = terms[-1][1]
                 terms[-1][1] = prev[:-1] + text.strip() if prev.endswith("-") else f"{prev} {text.strip()}"
         return [Unit("term", t, t, [(definition, page)]) for t, definition, page in terms]
+
+    def _link_bulletins(self, chunks):
+        #cada boletín avisa (related_bulletins) a los chunks que menciona en sus refs
+        catalogs = {"DTC", "DIA", "CAT"}
+        for c in chunks:
+            c["metadata"]["related_bulletins"] = []
+        for bol in (c for c in chunks if c["metadata"]["doc_type"] == "BOL"):
+            for ref in bol["metadata"]["refs"]:
+                for c in chunks:
+                    m = c["metadata"]
+                    if m["doc_type"] == "BOL":
+                        continue
+                    if ">" in ref:
+                        hit = f"{m['doc_id']}>{m['unit_id']}" == ref
+                    elif ref.startswith("HTM240-"):
+                        hit = m["doc_id"] == ref and m["doc_type"] not in catalogs
+                    else:
+                        hit = m["unit_id"] == ref
+                    if hit and bol["metadata"]["doc_id"] not in m["related_bulletins"]:
+                        m["related_bulletins"].append(bol["metadata"]["doc_id"])
 
 
     def _link_versions(self, docs):
