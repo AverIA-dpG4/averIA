@@ -64,3 +64,39 @@ def bullet_fields(lines: List[str]) -> Dict[str, str]:
         elif cur and ln.strip():
             out[cur] += " " + ln.strip()
     return out
+
+
+DOC_TYPES = "MAN|CAT|OPE|MNT|PRC|DIA|DTC|ADV|SEG|BOL|HIS|ESQ|DIC"
+
+
+def extract_refs(text: str, exclude=()) -> List[str]:
+    """ids a los que apunta un texto: documentos, árboles, códigos DTC, testigos y componentes."""
+    docs, trees, codes = [], [], []
+
+    #documentos: HTM240-PRC-001 / HTM240-PRC-001, 005, 008 / PRC-001 a PRC-010
+    pat = rf"(?:HTM240-)?\b({DOC_TYPES})-(\d{{3}})((?:\s*,\s*\d{{3}}\b)*)(?:\s+a\s+(?:HTM240-)?\1-(\d{{3}}))?"
+    for m in re.finditer(pat, text):
+        kind, first, extra, last = m.groups()
+        nums = [int(first)] + [int(n) for n in re.findall(r"\d{3}", extra)]
+        if last:
+            nums = list(range(int(first), int(last) + 1))
+        docs += [f"HTM240-{kind}-{n:03d}" for n in nums]
+
+    #árboles de diagnóstico: "HTM240-DIA-001 > 4.6" o "árbol 4.6" / "árboles 4.1 y 4.2"
+    for m in re.finditer(r"DIA-001\s*[>—-]\s*(4\.\d+)", text):
+        trees.append(f"HTM240-DIA-001>{m.group(1)}")
+    for m in re.finditer(r"[áa]rbol(?:es)?\s+(4\.\d+(?:\s*(?:,|y)\s*4\.\d+)*)", text, re.I):
+        trees += [f"HTM240-DIA-001>{n}" for n in re.findall(r"4\.\d+", m.group(1))]
+
+    #códigos DTC: HTM-0101 / HTM-0101 a HTM-0110
+    for m in re.finditer(r"HTM-(\d{4})(?:\s+a\s+HTM-(\d{4}))?", text):
+        first, last = int(m.group(1)), int(m.group(2) or m.group(1))
+        codes += [f"HTM-{n:04d}" for n in range(first, last + 1)]
+
+    tes = re.findall(r"TES-\d{2}", text)
+    cmp_ = re.findall(r"CMP-\d{2}", text)
+
+    refs = dict.fromkeys(docs + trees + codes + tes + cmp_)
+    return [r for r in refs if r not in exclude]
+
+
