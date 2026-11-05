@@ -7,7 +7,7 @@ from chunking import TextChunker
 
 
 def main():
-    pdf_path = Path("data/raw/HTM240_Documentacion_Completa_Alumnos.pdf")
+    pdf_path = Path("data/raw/ThermoDrive_HTM240_Alumnos_PDF/HTM240_Documentacion_Completa_Alumnos.pdf")
 
     # Extract text from the PDF
     ingestor = PDFIngestor(str(pdf_path))
@@ -16,10 +16,7 @@ def main():
     print(f"Extracted {len(pages)} pages.")
 
     # Split extracted text into chunks
-    chunker = TextChunker(
-        chunk_size=1000,
-        chunk_overlap=150
-    )
+    chunker = TextChunker()
 
     chunks = chunker.create_chunks(
         pages,
