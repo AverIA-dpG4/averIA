@@ -4,11 +4,8 @@ from sentence_transformers import SentenceTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-# Rutas y configuraciones
-BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = str(BASE_DIR / "data" / "processed" / "chroma_db")
-COLLECTION_NAME = "manual_mecanica"
-MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+from config import DB_PATH, COLLECTION_NAME, MODEL_NAME
+
 
 # Cargar modelo de embeddings una sola vez
 print("Cargando modelo de embeddings...")
@@ -87,7 +84,8 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60):
     return fragmentos
 
 
-if __name__ == "__main__":
+def question():
+
     pregunta = input("Pregunta sobre el manual (Híbrido Sklearn): ")
     resultados = buscar_hibrido_sklearn(pregunta)
 
