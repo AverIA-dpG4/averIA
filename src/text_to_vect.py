@@ -3,13 +3,13 @@ import chromadb
 from pathlib import Path
 from sentence_transformers import SentenceTransformer
 
-from ingest_v2 import PDFIngestor
+from ingest import PDFIngestor
 from chunking import TextChunker
 
 
 # Configuración
 PDF_PATH = "../data/raw/HTM240_Documentacion_Completa_Alumnos.pdf"
-DB_PATH = "../data/processed/chroma_db"
+DB_PATH = "../data/processed"
 COLLECTION_NAME = "manual_mecanica"
 
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
@@ -100,7 +100,3 @@ def crear_base_vectorial():
     print("Base vectorial creada correctamente.")
     print(f"Total de fragmentos en la colección: {collection.count()}")
     print(f"Directorio de almacenamiento: {DB_PATH}")
-
-
-if __name__ == "__main__":
-    crear_base_vectorial()

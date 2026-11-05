@@ -5,8 +5,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 # Rutas y configuraciones
-BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = str(BASE_DIR / "data" / "processed" / "chroma_db")
+DB_PATH = "../data/processed/chroma_db"
 COLLECTION_NAME = "manual_mecanica"
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 
@@ -87,7 +86,8 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60):
     return fragmentos
 
 
-if __name__ == "__main__":
+def question():
+
     pregunta = input("Pregunta sobre el manual (Híbrido Sklearn): ")
     resultados = buscar_hibrido_sklearn(pregunta)
 
