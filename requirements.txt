@@ -1,2 +1,9 @@
-PyMuPDF
-langchain-text-splitters
+PyMuPDF>=1.23
+langchain-text-splitters>=1.1,<2
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+httpx>=0.27,<1
+sentence-transformers>=3,<7
+pytest>=8,<10
+chromadb>=1,<2
+python-dotenv>=1,<2
