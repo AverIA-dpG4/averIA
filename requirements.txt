@@ -1,6 +1,7 @@
-PyMuPDF
+pymupdf4llm
 langchain-text-splitters
 scikit-learn
 chromadb
-sentence_transformers
+sentence-transformers
+flet
 pytest
