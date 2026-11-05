@@ -1,5 +1,4 @@
 -- Base de datos de la aplicación: usuarios, sesiones y conversaciones.
--- Los manuales (chunks y embeddings) no van aquí, sino en Qdrant; `fuente` solo guarda referencias.
 -- Fechas en texto ISO-8601 UTC. Requiere `PRAGMA foreign_keys = ON` en cada conexión.
 
 CREATE TABLE IF NOT EXISTS usuario (
@@ -26,7 +25,6 @@ CREATE TABLE IF NOT EXISTS conversacion (
     id              INTEGER PRIMARY KEY,
     usuario_id      INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
     titulo          TEXT,
-    -- Versión del ThermoDrive del vehículo; filtra la búsqueda en Qdrant. NULL = sin especificar.
     version_sistema TEXT    CHECK (version_sistema IN ('V1.0', 'V1.1', 'V2.0')),
     creada_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     actualizada_en  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -49,7 +47,6 @@ CREATE TABLE IF NOT EXISTS mensaje (
 );
 
 -- Chunks citados en cada respuesta. Se copian doc_code y pagina para no perder la
--- trazabilidad si se reindexan los manuales y cambian los chunk_id.
 CREATE TABLE IF NOT EXISTS fuente (
     id              INTEGER PRIMARY KEY,
     mensaje_id      INTEGER NOT NULL REFERENCES mensaje(id) ON DELETE CASCADE,

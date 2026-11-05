@@ -1,4 +1,4 @@
-"""Base de datos SQLite de la aplicación (usuarios, sesiones y chats). Los manuales viven en Qdrant."""
+"""Base de datos SQLite de la aplicación (usuarios, sesiones y chats)."""
 import sqlite3
 from contextlib import closing
 from pathlib import Path
