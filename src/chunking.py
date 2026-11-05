@@ -4,9 +4,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from typing import Any, Dict, List, Optional, Tuple
 from chunk_utils import parse_fields, parse_versions, bullet_fields, extract_refs, ALL_VERSIONS
 
+from config import MAX_CHARS, CHUNK_OVERLAP
+
 
 Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
-MAX_CHARS = 1500 #tamaño máximo de un chunk
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 
@@ -46,7 +47,7 @@ class Unit:
 
 class TextChunker:
 
-    def __init__(self, max_chars: int = MAX_CHARS, overlap: int = 150):
+    def __init__(self, max_chars: int = MAX_CHARS, overlap: int = CHUNK_OVERLAP):
         #el splitter solo trocea las unidades que se pasen del máximo
         self.text_splitter = RecursiveCharacterTextSplitter(chunk_size=max_chars, chunk_overlap=overlap)
         self.max_chars = max_chars

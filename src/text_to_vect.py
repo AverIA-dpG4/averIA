@@ -6,14 +6,15 @@ from sentence_transformers import SentenceTransformer
 from ingest import PDFIngestor
 from chunking import TextChunker
 
-
-# Configuración
-PDF_PATH = "../data/raw/HTM240_Documentacion_Completa_Alumnos.pdf"
-DB_PATH = "../data/processed"
-COLLECTION_NAME = "manual_mecanica"
-
-MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
-BATCH_SIZE = 32
+from config import (
+    PDF_PATH,
+    DB_PATH,
+    COLLECTION_NAME,
+    MODEL_NAME,
+    BATCH_SIZE,
+    MAX_CHARS,
+    CHUNK_OVERLAP,
+)
 
 
 def crear_base_vectorial():
@@ -25,8 +26,8 @@ def crear_base_vectorial():
 
     # 2. Crear fragmentos
     chunker = TextChunker(
-        chunk_size=1000,
-        chunk_overlap=150
+        max_chars=MAX_CHARS,
+        overlap=CHUNK_OVERLAP
     )
 
     chunks = chunker.create_chunks(
@@ -56,9 +57,10 @@ def crear_base_vectorial():
         batch = chunks[start:start + BATCH_SIZE]
 
         texts = [chunk["text"] for chunk in batch]
+        embedding_texts = [chunk["embedding_text"] for chunk in batch]
 
         embeddings = model.encode(
-            texts,
+            embedding_texts,
             convert_to_numpy=True,
             normalize_embeddings=True,
             show_progress_bar=False
