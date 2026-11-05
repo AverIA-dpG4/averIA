@@ -406,9 +406,10 @@ class TextChunker:
         chunks = []
         for i, part in enumerate(parts):
             meta = {**metadata, "parent_id": u.parent_id or chunk_base}
+            meta["refs"] = extract_refs(part, exclude={d.doc_id, u.unit_id, f"{d.doc_id}>{u.unit_id}"})
+
             if len(parts) > 1:
                 meta["part"], meta["parts_total"] = i + 1, len(parts)
-                meta["refs"] = extract_refs(part, exclude={d.doc_id, u.unit_id, f"{d.doc_id}>{u.unit_id}"})
             #text es lo que lee el LLM; embedding_text es lo que se convierte en vector
             embedding_text = "\n".join([
                 f"{d.doc_id} — {d.title}",
