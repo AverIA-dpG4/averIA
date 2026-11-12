@@ -1,10 +1,11 @@
 
 import re
+from bisect import bisect_right
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from typing import Any, Dict, List, Optional, Tuple
-from chunk_utils import parse_fields, parse_versions, bullet_fields, extract_refs, ALL_VERSIONS
+from typing import List, Tuple
+from .chunk_utils import parse_fields, parse_versions, bullet_fields, extract_refs, ALL_VERSIONS
 
-from config import MAX_CHARS, CHUNK_OVERLAP
+from .config import MAX_CHARS, CHUNK_OVERLAP
 
 
 Line = Tuple[str, int] #(texto de la línea, nº de página del PDF)
@@ -51,6 +52,7 @@ class TextChunker:
         #el splitter solo trocea las unidades que se pasen del máximo
         self.text_splitter = RecursiveCharacterTextSplitter(chunk_size=max_chars, chunk_overlap=overlap)
         self.max_chars = max_chars
+        self.overlap = overlap
 
 
     def create_chunks(self, pages, source_file):
@@ -68,7 +70,6 @@ class TextChunker:
         for d in docs:
             for unit in self._units(d):
                 chunks.extend(self._emit(d, unit, source_file))
-        self._link_bulletins(chunks)
         return chunks
 
 
@@ -140,40 +141,19 @@ class TextChunker:
         for text, page in d.lines:
             m = re.match(r"^\s*-\s+\*\*(.+?)\*\*\s*:\s*(.*)$", text)
             if m:
-                terms.append([m.group(1).strip(), m.group(2).strip(), page])
+                terms.append((m.group(1).strip(), [(m.group(2).strip(), page)]))
             elif terms and text.strip():
-                #definición partida en dos líneas: unirla a la anterior
-                prev = terms[-1][1]
-                terms[-1][1] = prev[:-1] + text.strip() if prev.endswith("-") else f"{prev} {text.strip()}"
-        return [Unit("term", t, t, [(definition, page)]) for t, definition, page in terms]
-
-    def _link_bulletins(self, chunks):
-        #cada boletín avisa (related_bulletins) a los chunks que menciona en sus refs
-        catalogs = {"DTC", "DIA", "CAT"}
-        for c in chunks:
-            c["metadata"]["related_bulletins"] = []
-        for bol in (c for c in chunks if c["metadata"]["doc_type"] == "BOL"):
-            for ref in bol["metadata"]["refs"]:
-                for c in chunks:
-                    m = c["metadata"]
-                    if m["doc_type"] == "BOL":
-                        continue
-                    if ">" in ref:
-                        hit = f"{m['doc_id']}>{m['unit_id']}" == ref
-                    elif ref.startswith("HTM240-"):
-                        hit = m["doc_id"] == ref and m["doc_type"] not in catalogs
-                    else:
-                        hit = m["unit_id"] == ref
-                    if hit and bol["metadata"]["doc_id"] not in m["related_bulletins"]:
-                        m["related_bulletins"].append(bol["metadata"]["doc_id"])
+                terms[-1][1].append((text.strip(), page))
+        return [Unit("term", term, term, lines) for term, lines in terms]
 
 
     def _link_versions(self, docs):
         #enlazar cada documento sustituido con su versión vigente (mismo id)
-        current = {d.doc_id: d for d in docs if not d.replaced}
+        current = {d.doc_id: d for d in docs if d.meta["status"] == "current"}
         for d in docs:
-            if d.replaced and d.doc_id in current:
-                d.meta["replaced_by"] = f"{d.doc_id}@{current[d.doc_id].meta['doc_version']}"
+            if d.meta["status"] == "replaced" and d.doc_id in current:
+                version = current[d.doc_id].meta["doc_version"]
+                d.meta["replaced_by"] = f"{d.doc_id}@{version}" if version else d.doc_id
 
 
     def _sections(self, d: RawDoc, level: int = 3):
@@ -222,7 +202,8 @@ class TextChunker:
             elif m and len(m.group(1)) == 4:
                 title = _clean_title(m.group(2))
                 code = re.match(r"^(HTM-\d{4})\s*[—-]\s*(.*)$", title)
-                units.append(Unit("dtc", code.group(1), f"{title} ({subsystem})", [], {"subsystem": subsystem}))
+                if code:
+                    units.append(Unit("dtc", code.group(1), f"{title} ({subsystem})", [], {"subsystem": subsystem}))
             elif units:
                 units[-1].lines.append((text, page))
 
@@ -242,7 +223,7 @@ class TextChunker:
         affected = d.meta.get("affected_text") or ""
         return [Unit("bulletin", d.doc_id, d.title, d.lines, {
             "priority": d.meta.get("priority"),
-            "amends_documents": sorted(set(re.findall(r"HTM240-[A-Z]+-\d{3}", affected))),
+            "amends_documents": extract_refs(affected),
         })]
 
 
@@ -272,7 +253,7 @@ class TextChunker:
         for part, (label, names) in groups.items():
             lines = []
             for name in names:
-                if name in secs:
+                if secs.get(name):
                     lines.append((f"### {name}", secs[name][0][1]))
                     lines += secs[name]
             units.append(Unit("procedure_part", part, f"{d.title} — {label}", lines, dict(common), parent_id=d.doc_id))
@@ -310,21 +291,24 @@ class TextChunker:
     def _units_adv(self, d: RawDoc):
         #secciones normales, menos la 1 (tabla de testigos) que va fila a fila
         units = [u for u in self._units_sections(d) if u.unit_id != "1"]
-        table = next(l for t, l in self._sections(d) if t.startswith("1."))
+        table = next((l for t, l in self._sections(d) if t.startswith("1.")), [])
         rows = []
         for text, page in table:
             if not text.startswith("|") or text.startswith("|---") or text.startswith("|ID|"):
                 continue
             cells = [c.strip() for c in text[1:-1].split("|")]
+            if len(cells) != 5:
+                continue
             if cells[0] == "" and rows:
                 #fila partida por el salto de página: unir con la anterior
                 rows[-1][0] = [f"{a} {b}".strip() for a, b in zip(rows[-1][0], cells)]
-            else:
-                rows.append([cells, page])
-        for (id_, name, color, meaning, urgency), page in rows:
+                rows[-1][2] = page
+            elif re.fullmatch(r"TES-\d{2}", cells[0]):
+                rows.append([cells, page, page])
+        for (id_, name, color, meaning, urgency), page, last_page in rows:
             body = [(f"- **Color:** {color}", page),
                     (f"- **Significado:** {meaning}", page),
-                    (f"- **Urgencia:** {urgency}", page)]
+                    (f"- **Urgencia:** {urgency}", last_page)]
             units.append(Unit("indicator", id_, f"{id_} — {name}", body, {"urgency": urgency}))
         return units
 
@@ -343,14 +327,15 @@ class TextChunker:
                     code.append((text, page))
                 elif text.strip():
                     prose.append((text, page))
-            note = ("Diagrama (código mermaid, sin espacios por la extracción):", prose[0][1])
-            units.append(Unit("diagram", m.group(1), title, prose + [note] + code))
+            if code:
+                prose.append(("Diagrama (código mermaid, sin espacios por la extracción):", code[0][1]))
+            units.append(Unit("diagram", m.group(1), title, prose + code))
         return units
 
 
     def _units(self, d: RawDoc):
         #documentos sustituidos
-        if d.replaced:
+        if d.meta["status"] == "replaced":
             return self._units_replaced(d)
         #elegir cómo sacar las unidades según el tipo de documento
         builders = {
@@ -373,11 +358,20 @@ class TextChunker:
 
 
     def _emit(self, d: RawDoc, u: Unit, source_file: str):
-        #texto de la unidad limpio, sin negritas ni líneas en blanco de más
-        body = "\n".join(t for t, _ in u.lines).replace("**", "")
-        body = re.sub(r"^#{3,6}\s+(.*?)\s*$", r"\1:", body, flags=re.M) #"### Contenido" -> "Contenido:"
-        body = re.sub(r"\n{3,}", "\n\n", body).strip()
-        pages = [p for t, p in u.lines if t.strip()]
+        # Conservar la posición y la página de cada línea del texto normalizado.
+        lines, offsets, pages = [], [], []
+        offset = 0
+        for text, page in u.lines:
+            text = re.sub(r"^#{3,6}\s+(.*?)\s*$", r"\1:", text.replace("**", "")).rstrip()
+            if not text and (not lines or not lines[-1]):
+                continue
+            lines.append(text)
+            offsets.append(offset)
+            pages.append(page)
+            offset += len(text) + 1
+        body = "\n".join(lines).rstrip()
+        if not body:
+            return []
 
         #metadatos comunes a todos los chunks + los propios del tipo (u.extra)
         versions = d.meta.get("applicable_versions")
@@ -394,8 +388,6 @@ class TextChunker:
             "unit_id": u.unit_id,
             "unit_title": u.title,
             "citation": self._citation(d, u),
-            "page_start": min(pages),
-            "page_end": max(pages),
             "source_file": source_file,
             **u.extra,
         }
@@ -405,8 +397,17 @@ class TextChunker:
         parts = self.text_splitter.split_text(body) if len(body) > self.max_chars else [body]
 
         chunks = []
+        start = end = 0
         for i, part in enumerate(parts):
-            meta = {**metadata, "parent_id": u.parent_id or chunk_base}
+            start = body.index(part, max(start, end - self.overlap))
+            end = start + len(part)
+            part_pages = pages[bisect_right(offsets, start) - 1:bisect_right(offsets, end - 1)]
+            meta = {
+                **metadata,
+                "parent_id": u.parent_id or chunk_base,
+                "page_start": min(part_pages),
+                "page_end": max(part_pages),
+            }
             meta["refs"] = extract_refs(part, exclude={d.doc_id, u.unit_id, f"{d.doc_id}>{u.unit_id}"})
 
             if len(parts) > 1:
@@ -433,7 +434,7 @@ class TextChunker:
         if u.unit_id == d.doc_id:
             return d.doc_id
         #si es un documento sustituido, se indica que está sustituido
-        if d.replaced:
+        if d.meta["status"] == "replaced":
             return f"{d.doc_id} v{d.meta['doc_version']} (sustituido)"
         #si es unn documento de tipo DTC
         if u.unit_type == "diagnostic_tree":
