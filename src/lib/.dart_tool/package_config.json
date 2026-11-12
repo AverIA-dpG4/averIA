@@ -27,7 +27,7 @@
     },
     {
       "name": "code_assets",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/code_assets-2.1.0",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/code_assets-2.2.0",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },
@@ -165,7 +165,7 @@
     },
     {
       "name": "native_toolchain_c",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/native_toolchain_c-0.19.5",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/native_toolchain_c-0.19.6",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },
@@ -219,43 +219,43 @@
     },
     {
       "name": "sqflite",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite-2.4.5",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite-2.4.6",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqflite_android",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_android-2.4.5",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_android-2.4.6",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqflite_common",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_common-2.5.15",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_common-2.5.17",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqflite_common_ffi",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_common_ffi-2.4.5",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_common_ffi-2.4.7",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqflite_darwin",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_darwin-2.4.5",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_darwin-2.4.6",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqflite_platform_interface",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_platform_interface-2.4.3",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqflite_platform_interface-2.4.4",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
     {
       "name": "sqlite3",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqlite3-3.9.0",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/sqlite3-3.9.1",
       "packageUri": "lib/",
       "languageVersion": "3.10"
     },
@@ -279,7 +279,7 @@
     },
     {
       "name": "synchronized",
-      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/synchronized-3.6.1",
+      "rootUri": "file:///home/abuelita/.pub-cache/hosted/pub.dev/synchronized-3.6.1+1",
       "packageUri": "lib/",
       "languageVersion": "3.12"
     },
