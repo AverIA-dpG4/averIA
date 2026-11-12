@@ -1,7 +1,7 @@
+import re
+from typing import Any, Dict, List
 
-import pymupdf4llm, re
-from typing import Dict, List, Any
-
+import pymupdf4llm
 
 
 class PDFIngestor:
@@ -66,9 +66,4 @@ class PDFIngestor:
                     "text": cleaned_text
                 })
 
-        with open("extracted.md", "w", encoding="utf-8") as f:
-            for page in extracted_pages:
-                f.write(f"\n\n<!-- Página {page['page_number']} -->\n\n")
-                f.write(page["text"])
-                
         return extracted_pages
