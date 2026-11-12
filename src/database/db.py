@@ -1,10 +1,20 @@
 """Base de datos SQLite de la aplicación (usuarios, sesiones y chats)."""
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 ESQUEMA = Path(__file__).with_name("schema.sql")
-RUTA = Path("data/app/averia.db")
+PROYECTO = Path(__file__).resolve().parents[2]  # averIA/src/database/db.py -> averIA
+
+
+def ruta_por_defecto() -> Path:
+    # Absoluta para no depender de la carpeta desde la que se lance; en el servidor (FR-11)
+    # se puede llevar a otro sitio con la variable de entorno AVERIA_DB.
+    return Path(os.environ.get("AVERIA_DB") or PROYECTO / "data" / "app" / "averia.db")
+
+
+RUTA = ruta_por_defecto()
 
 
 def conectar(ruta=RUTA) -> sqlite3.Connection:
