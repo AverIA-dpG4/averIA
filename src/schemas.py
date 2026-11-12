@@ -26,6 +26,7 @@ class QueryRequest(BaseModel):
 class Source(BaseModel):
     document: str
     page: int
+    page_end: int
     text: str
 
 

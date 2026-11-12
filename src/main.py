@@ -1,22 +1,63 @@
-import hashlib
+import json
+from pathlib import Path
+
+
+
+def main():
+    if __package__:
+        from .chunking import TextChunker
+        from .config import PDF_PATH
+        from .ingest import PDFIngestor
+    else:
+        from chunking import TextChunker
+        from config import PDF_PATH
+        from ingest import PDFIngestor
+
+    pdf_path = PDF_PATH
+
+    # Extract text from the PDF
+    ingestor = PDFIngestor(str(pdf_path))
+    pages = ingestor.extract_pages()
+
+    print(f"Extracted {len(pages)} pages.")
+
+    # Split extracted text into chunks
+    chunker = TextChunker()
+
+    chunks = chunker.create_chunks(
+        pages,
+        source_file=pdf_path.name
+    )
+
+    print(f"Created {len(chunks)} chunks.")
+
+    # Save chunks to a JSON file
+    with open("chunks.json", "w", encoding="utf-8") as file:
+        json.dump(chunks, file, ensure_ascii=False, indent=2)
+
+    print("Chunks saved to chunks.json")
+
+
+if __name__ == '__main__':
+    main()
+    raise SystemExit(0)
+
+
 import os
-import tempfile
-from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 from urllib.parse import urlsplit
 
 import chromadb
 import httpx
-import pymupdf
 from chromadb.config import Settings
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from src.chunking import TextChunker
-from src.ingest import PDFIngestor
+from src.config import COLLECTION_NAME, DB_PATH
+from src.search import buscar_hibrido_sklearn
 from src.schemas import HealthResponse, QueryRequest, QueryResponse
 
 def load_environment(root: Path):
@@ -24,16 +65,6 @@ def load_environment(root: Path):
 
 
 load_environment(Path(__file__).resolve().parent.parent)
-
-MAX_PDF_BYTES = 20 * 1024 * 1024
-EMBEDDING_MODEL = os.getenv('AVERIA_EMBEDDING_MODEL', 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')
-
-
-@lru_cache(maxsize=1)
-def embeddings():
-    from sentence_transformers import SentenceTransformer
-    return SentenceTransformer(EMBEDDING_MODEL)
-
 
 def generate_answer(question, chunks, history=None, session_id=None):
     key = os.getenv('AVERIA_API_KEY', '').strip()
@@ -44,7 +75,7 @@ def generate_answer(question, chunks, history=None, session_id=None):
     endpoint = urlsplit(url)
     if endpoint.hostname == 'opencode.ai' and endpoint.path.startswith('/inference/go/'):
         model = model.removeprefix('opencode-go/')
-    context = '\n\n'.join(f"[{c['document']}, página {c['page']}] {c['text']}" for c in chunks)
+    context = '\n\n'.join(f"[{c['document']}, páginas {c['page']}–{c.get('page_end', c['page'])}] {c['text']}" for c in chunks)
     try:
         response = httpx.post(url, headers={'Authorization': f'Bearer {key}', 'User-Agent': 'AverIA/0.1', 'x-opencode-session': str(session_id or uuid4())}, json={
             'model': model,
@@ -74,59 +105,13 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
             return JSONResponse({'detail': 'Origen no permitido.'}, status_code=403)
         return await call_next(request)
 
-    path = Path(data_dir or os.getenv('AVERIA_DATA_DIR', 'data/averia')) / 'chroma'
+    path = Path(data_dir or DB_PATH)
     path.mkdir(parents=True, exist_ok=True)
     client = chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
     collection = client.get_or_create_collection(
-        name='averia_documentos', embedding_function=None,
-        metadata={'embedding_model': EMBEDDING_MODEL}, configuration={'hnsw': {'space': 'cosine'}},
+        name=COLLECTION_NAME, embedding_function=None, configuration={'hnsw': {'space': 'cosine'}},
     )
     app.state.collection = collection
-
-    def check_model():
-        if not collection.metadata or collection.metadata.get('embedding_model') != EMBEDDING_MODEL:
-            raise HTTPException(409, 'El modelo de embeddings no coincide con el índice existente.')
-
-    def encode(texts):
-        model = embedding_model if embedding_model is not None else embeddings()
-        try:
-            return [list(map(float, vector)) for vector in model.encode(texts, normalize_embeddings=True)]
-        except Exception:
-            raise HTTPException(503, 'No se pudo cargar el modelo de embeddings.') from None
-
-    def import_document(name, content):
-        if not name.lower().endswith('.pdf') or not content or len(content) > MAX_PDF_BYTES:
-            raise HTTPException(400, 'El archivo debe ser un PDF no vacío de hasta 20 MB.')
-        check_model()
-        digest = hashlib.sha256(content).hexdigest()
-        existing = collection.get(where={'source': name}, limit=1, include=['metadatas'])
-        if existing['ids']:
-            if existing['metadatas'][0]['sha256'] == digest:
-                return
-            raise ValueError('El documento ha cambiado; cree un índice nuevo para evitar mezclar versiones.')
-        try:
-            with pymupdf.open(stream=content, filetype='pdf') as doc:
-                if not doc.is_pdf or doc.needs_pass:
-                    raise ValueError('invalid PDF')
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / 'document.pdf'
-                path.write_bytes(content)
-                pages = PDFIngestor(str(path)).extract_pages()
-                chunks = TextChunker().create_chunks(pages, name)
-            if not chunks:
-                raise ValueError('no text')
-        except (pymupdf.FileDataError, pymupdf.EmptyFileError, ValueError, RuntimeError):
-            raise HTTPException(400, 'El PDF está dañado, protegido o no contiene texto extraíble.') from None
-        vectors = encode([c['text'] for c in chunks])
-        prefix = hashlib.sha256(name.encode('utf-8')).hexdigest()
-        collection.add(
-            ids=[f'{prefix}-{i}' for i in range(len(chunks))],
-            documents=[c['text'] for c in chunks],
-            embeddings=vectors,
-            metadatas=[{'source': name, 'page': c['metadata']['page'], 'sha256': digest} for c in chunks],
-        )
-
-    app.state.import_document = import_document
 
     @app.get('/')
     def home():
@@ -138,26 +123,25 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
 
     @app.post('/api/query', response_model=QueryResponse)
     def query(body: QueryRequest):
-        check_model()
         if not collection.count():
             raise HTTPException(409, 'Prepare el índice documental antes de consultar.')
         previous = next((message.content for message in reversed(body.history) if message.role == 'user'), '')
         search_text = f'{previous} {body.question}' if previous else body.question
-        result = collection.query(query_embeddings=encode([search_text]), n_results=min(5, collection.count()), include=['documents', 'metadatas', 'distances'])
+        results = buscar_hibrido_sklearn(search_text, collection=collection, model=embedding_model, max_distance=0.75)
         sources = [
-            {'document': meta['source'], 'page': meta['page'], 'text': text}
-            for text, meta, distance in zip(result['documents'][0], result['metadatas'][0], result['distances'][0], strict=True)
-            if distance <= 0.75
+            {
+                'document': result['metadata']['doc_id'],
+                'page': result['metadata']['page_start'],
+                'page_end': result['metadata']['page_end'],
+                'text': result['text'],
+            }
+            for result in results
         ]
         if not sources:
             return {'answer': 'No se han encontrado fragmentos suficientemente relevantes.', 'sources': []}
         return {'answer': (generator or generate_answer)(body.question, sources, [message.model_dump() for message in body.history], str(body.session_id) if body.session_id else None), 'sources': sources}
 
     return app
-
-
-def preload_document(app, name, content):
-    return app.state.import_document(name, content)
 
 
 app = create_app()

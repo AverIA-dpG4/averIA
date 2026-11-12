@@ -1,24 +1,22 @@
-import fitz
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from src.main import create_app, preload_document
+from src.main import create_app
 
 
-def pdf(text):
-    doc = fitz.open()
-    page = doc.new_page()
-    if text:
-        page.insert_text((72, 72), text)
-    content = doc.tobytes()
-    doc.close()
-    return content
+def seed(app, document='manual.pdf', text='La bomba necesita revision.', embedding=(1.0, 0.0)):
+    app.state.collection.add(
+        ids=['fragmento'],
+        documents=[text],
+        embeddings=[list(embedding)],
+        metadatas=[{'doc_id': document, 'page_start': 1, 'page_end': 2}],
+    )
 
 
 class FakeEmbeddings:
-    def encode(self, texts, **kwargs):
-        return [[1.0, 0.0] if 'bomba' in t.lower() else [0.0, 1.0] for t in texts]
+    def encode(self, text, **kwargs):
+        return [1.0, 0.0]
 
 
 @pytest.fixture
@@ -26,31 +24,27 @@ def app(tmp_path):
     return create_app(tmp_path, FakeEmbeddings(), lambda q, c, h, session: 'Respuesta basada en el documento.')
 
 
-def test_preload_consult_and_persistence(app, tmp_path):
-    preload_document(app, 'manual.pdf', pdf('La bomba necesita revision.'))
+def test_consult_main_collection_and_persistence(app, tmp_path):
+    seed(app)
     client = TestClient(app)
     answer = client.post('/api/query', json={'question': 'bomba'})
     assert answer.status_code == 200, answer.text
     assert answer.json()['sources'][0]['document'] == 'manual.pdf'
     assert answer.json()['sources'][0]['page'] == 1
+    assert answer.json()['sources'][0]['page_end'] == 2
     restarted = TestClient(create_app(tmp_path, FakeEmbeddings(), lambda q, c, h, session: 'respuesta'))
     assert restarted.post('/api/query', json={'question': 'bomba'}).json()['sources'][0]['page'] == 1
 
 
-@pytest.mark.parametrize('name,content', [('empty.pdf', b''), ('broken.pdf', b'%PDF-broken'), ('empty-text.pdf', pdf('')), ('text.txt', b'hello')])
-def test_invalid_files_do_not_modify_store(app, name, content):
-    with pytest.raises(HTTPException) as exc:
-        preload_document(app, name, content)
-    assert exc.value.status_code == 400
-    assert app.state.collection.count() == 0
-
-
-def test_empty_and_irrelevant_questions(app):
+def test_empty_questions_and_index(app):
     client = TestClient(app)
     assert client.post('/api/query', json={'question': '  '}).status_code == 422
     assert client.post('/api/query', json={'question': 'bomba'}).status_code == 409
-    preload_document(app, 'motor.pdf', pdf('motor electrico'))
-    assert client.post('/api/query', json={'question': 'bomba'}).json()['sources'] == []
+
+
+def test_query_without_relevant_sources_does_not_call_provider(app):
+    seed(app, text='motor electrico', embedding=(0.0, 1.0))
+    assert TestClient(app).post('/api/query', json={'question': 'bomba'}).json()['sources'] == []
 
 
 def test_cross_origin_query_is_rejected(app):
@@ -100,34 +94,14 @@ def test_provider_receives_question_and_retrieved_context(monkeypatch):
     assert generate_answer('freno', [{'document': 'manual.pdf', 'page': 2, 'text': 'Información'}]) == 'Respuesta'
 
 
-def test_preload_is_repeatable_and_rejects_changed_document(app):
-    content = pdf('La bomba necesita revision.')
-    preload_document(app, 'manual.pdf', content)
-    preload_document(app, 'manual.pdf', content)
-    client = TestClient(app)
-    assert app.state.collection.count() == 1
-    with pytest.raises(ValueError):
-        preload_document(app, 'manual.pdf', pdf('Contenido nuevo'))
-    assert client.post('/api/query', json={'question': 'bomba'}).json()['sources'][0]['document'] == 'manual.pdf'
-
-
 def test_browser_cannot_modify_fixed_documents(app):
     client = TestClient(app)
-    assert client.post('/api/documents', files={'file': ('manual.pdf', pdf('bomba'), 'application/pdf')}).status_code in (404, 405)
+    assert client.post('/api/documents', files={'file': ('manual.pdf', b'%PDF-example', 'application/pdf')}).status_code in (404, 405)
     assert client.delete('/api/documents/abc').status_code in (404, 405)
 
 
-def test_corpus_discovery_excludes_obsolete_and_combined_documents(tmp_path):
-    from src.preparar_indice import corpus_files
-    (tmp_path / '00_Documentos_sustituidos').mkdir()
-    (tmp_path / 'manual.pdf').write_bytes(b'x')
-    (tmp_path / 'HTM240_Documentacion_Completa_Alumnos.pdf').write_bytes(b'x')
-    (tmp_path / '00_Documentos_sustituidos' / 'antiguo.pdf').write_bytes(b'x')
-    assert [p.name for p in corpus_files(tmp_path)] == ['manual.pdf']
-
-
 def test_uses_persistent_chroma_collection(app):
-    preload_document(app, 'manual.pdf', pdf('La bomba necesita revision.'))
+    seed(app)
     assert app.state.collection.count() > 0
     assert TestClient(app).get('/api/documents').status_code == 404
 
@@ -145,19 +119,10 @@ def test_followup_sends_prior_messages_to_model(tmp_path):
         seen.extend(history)
         return 'respuesta'
     app = create_app(tmp_path, FakeEmbeddings(), respond)
-    preload_document(app, 'manual.pdf', pdf('La bomba necesita revision.'))
+    seed(app)
     result = TestClient(app).post('/api/query', json={'question': 'bomba?', 'history': [{'role': 'user', 'content': '¿Qué es una bomba?'}, {'role': 'assistant', 'content': 'Es un componente.'}]})
     assert result.status_code == 200
     assert seen == [{'role': 'user', 'content': '¿Qué es una bomba?'}, {'role': 'assistant', 'content': 'Es un componente.'}]
-
-
-def test_prevent_mixing_embedding_models(tmp_path, monkeypatch):
-    import src.main as main
-    app = create_app(tmp_path, FakeEmbeddings(), lambda q, c, h, session: 'respuesta')
-    preload_document(app, 'manual.pdf', pdf('La bomba necesita revision.'))
-    monkeypatch.setattr(main, 'EMBEDDING_MODEL', 'otro-modelo')
-    restarted = create_app(tmp_path, FakeEmbeddings(), lambda q, c, h, session: 'respuesta')
-    assert TestClient(restarted).post('/api/query', json={'question': 'bomba'}).status_code == 409
 
 
 def test_load_environment_reads_project_env_without_overriding_existing_values(tmp_path, monkeypatch):

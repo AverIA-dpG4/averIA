@@ -7,3 +7,5 @@ sentence-transformers>=3,<7
 pytest>=8,<10
 chromadb>=1,<2
 python-dotenv>=1,<2
+pymupdf4llm
+scikit-learn

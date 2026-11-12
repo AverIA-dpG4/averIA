@@ -1,37 +1,18 @@
-"""Preparar el índice local antes de iniciar la aplicación."""
+"""Preparar el índice compartido por la búsqueda híbrida y el chat web."""
 import argparse
 from pathlib import Path
 
-from src.main import create_app, preload_document
-
-DEFAULT_CORPUS = Path('data/raw/ThermoDrive_HTM240_Alumnos_PDF')
-
-
-def corpus_files(root):
-    return sorted(p for p in root.rglob('*.pdf')
-                  if '00_Documentos_sustituidos' not in p.relative_to(root).parts
-                  and p.name != 'HTM240_Documentacion_Completa_Alumnos.pdf')
+from src.config import PDF_PATH
+from src.text_to_vect import crear_base_vectorial
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Carga los PDF del corpus en el índice local.')
-    parser.add_argument('--carpeta', type=Path, default=DEFAULT_CORPUS)
+    parser = argparse.ArgumentParser(description='Indexa el PDF consolidado del corpus.')
+    parser.add_argument('--pdf', type=Path, default=PDF_PATH)
     args = parser.parse_args()
-    root = args.carpeta
-    if not root.is_dir():
-        parser.error(f'No existe la carpeta: {root}')
-    files = corpus_files(root)
-    if not files:
-        parser.error('No se encontraron PDF para indexar.')
-    app = create_app()
-    for path in files:
-        name = path.relative_to(root).as_posix()
-        try:
-            preload_document(app, name, path.read_bytes())
-        except Exception as exc:
-            raise SystemExit(f'No se pudo indexar {name}: {getattr(exc, "detail", str(exc))}') from None
-        print(f'Preparado: {name}', flush=True)
-    print(f'Índice preparado con {len(files)} documentos.')
+    if not args.pdf.is_file():
+        parser.error(f'No existe el PDF: {args.pdf}')
+    crear_base_vectorial(args.pdf)
 
 
 if __name__ == '__main__':
