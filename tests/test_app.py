@@ -57,13 +57,23 @@ def test_home_shows_query_not_upload(app):
     assert 'Preguntar' in page.text and 'Subir PDF' not in page.text
 
 
-def test_provider_missing_credentials_returns_clear_error(monkeypatch):
+@pytest.mark.parametrize('missing', ['AVERIA_API_KEY', 'AVERIA_MODEL', 'AVERIA_API_URL'])
+def test_provider_missing_configuration_returns_clear_error(monkeypatch, missing):
+    import httpx
     from src.main import generate_answer
-    monkeypatch.delenv('AVERIA_API_KEY', raising=False)
-    monkeypatch.delenv('AVERIA_MODEL', raising=False)
+    monkeypatch.setenv('AVERIA_API_KEY', 'test-key')
+    monkeypatch.setenv('AVERIA_MODEL', 'test-model')
+    monkeypatch.setenv('AVERIA_API_URL', 'https://provider.example/v1/chat/completions')
+    monkeypatch.delenv(missing)
+
+    def unexpected_request(*args, **kwargs):
+        pytest.fail('No se debe contactar al proveedor sin configuración completa.')
+
+    monkeypatch.setattr(httpx, 'post', unexpected_request)
     with pytest.raises(HTTPException) as exc:
         generate_answer('pregunta', [{'document': 'a.pdf', 'page': 1, 'text': 'contenido'}])
     assert exc.value.status_code == 503
+    assert missing in exc.value.detail
 
 
 def test_provider_error_does_not_expose_credentials(monkeypatch):
@@ -71,6 +81,7 @@ def test_provider_error_does_not_expose_credentials(monkeypatch):
     from src.main import generate_answer
     monkeypatch.setenv('AVERIA_API_KEY', 'sensitive-key')
     monkeypatch.setenv('AVERIA_MODEL', 'test-model')
+    monkeypatch.setenv('AVERIA_API_URL', 'https://provider.example/v1/chat/completions')
     def fail(*args, **kwargs):
         raise httpx.ConnectError('sensitive-key')
     monkeypatch.setattr(httpx, 'post', fail)
@@ -85,7 +96,9 @@ def test_provider_receives_question_and_retrieved_context(monkeypatch):
     from src.main import generate_answer
     monkeypatch.setenv('AVERIA_API_KEY', 'test-key')
     monkeypatch.setenv('AVERIA_MODEL', 'test-model')
+    monkeypatch.setenv('AVERIA_API_URL', 'https://provider.example/v1/chat/completions')
     def reply(url, headers, json, **kwargs):
+        assert url == 'https://provider.example/v1/chat/completions'
         assert json['model'] == 'test-model'
         assert 'freno' in json['messages'][1]['content']
         assert 'manual.pdf' in json['messages'][1]['content']
@@ -141,6 +154,7 @@ def test_opencode_request_has_session_header(monkeypatch):
     from src.main import generate_answer
     monkeypatch.setenv('AVERIA_API_KEY', 'clave_prueba')
     monkeypatch.setenv('AVERIA_MODEL', 'mimo-v2.6-flash')
+    monkeypatch.setenv('AVERIA_API_URL', 'https://opencode.ai/inference/go/openai/v1/chat/completions')
     def reply(url, headers, json, **kwargs):
         assert headers['x-opencode-session'] == '8e132681-2467-47d2-9f0b-b35a914888de'
         assert headers['User-Agent'].startswith('AverIA/')
@@ -154,7 +168,7 @@ def test_opencode_model_prefix_is_removed_for_go_api(monkeypatch):
     from src.main import generate_answer
     monkeypatch.setenv('AVERIA_API_KEY', 'clave_ficticia')
     monkeypatch.setenv('AVERIA_MODEL', 'opencode-go/mimo-v2.6-flash')
-    monkeypatch.delenv('AVERIA_API_URL', raising=False)
+    monkeypatch.setenv('AVERIA_API_URL', 'https://opencode.ai/inference/go/openai/v1/chat/completions')
     def reply(url, headers, json, **kwargs):
         assert json['model'] == 'mimo-v2.6-flash'
         return httpx.Response(200, json={'choices': [{'message': {'content': 'OK'}}]}, request=httpx.Request('POST', url))

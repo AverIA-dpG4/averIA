@@ -69,9 +69,9 @@ load_environment(Path(__file__).resolve().parent.parent)
 def generate_answer(question, chunks, history=None, session_id=None):
     key = os.getenv('AVERIA_API_KEY', '').strip()
     model = os.getenv('AVERIA_MODEL', '').strip()
-    url = os.getenv('AVERIA_API_URL', 'https://opencode.ai/inference/go/openai/v1/chat/completions').strip()
-    if not key or not model:
-        raise HTTPException(503, 'Configure AVERIA_API_KEY y AVERIA_MODEL antes de consultar.')
+    url = os.getenv('AVERIA_API_URL', '').strip()
+    if not key or not model or not url:
+        raise HTTPException(503, 'Configure AVERIA_API_KEY, AVERIA_MODEL y AVERIA_API_URL antes de consultar.')
     endpoint = urlsplit(url)
     if endpoint.hostname == 'opencode.ai' and endpoint.path.startswith('/inference/go/'):
         model = model.removeprefix('opencode-go/')

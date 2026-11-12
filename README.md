@@ -49,8 +49,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Configura `AVERIA_API_KEY` y `AVERIA_MODEL` en el archivo local `.env`.
-`AVERIA_API_URL` permite indicar otro endpoint de Chat Completions. La generación envía al proveedor la pregunta, el historial y los fragmentos recuperados.
+Configura `AVERIA_API_KEY`, `AVERIA_MODEL` y `AVERIA_API_URL` en el entorno o copia `.env.example` a `.env` y completa las tres variables.
+`AVERIA_API_URL` debe contener la URL completa del endpoint de Chat Completions. La generación envía al proveedor la pregunta, el historial y los fragmentos recuperados.
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.preparar_indice
