@@ -1,6 +1,8 @@
+# Usa Python 3.12. ChromaDB requiere ONNX Runtime, que no publica ruedas para Python 3.15.
 PyMuPDF
+pymupdf4llm
 langchain-text-splitters
 scikit-learn
-chromadb
-sentence_transformers
+chromadb>=1.0
+sentence-transformers
 pytest
