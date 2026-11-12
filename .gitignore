@@ -3,4 +3,9 @@ __pycache__/
 .pytest_cache/
 results/
 data/app/
-.DS_store
+.DS_Store
+.env
+data/averia/
+data/processed/
+extracted.md
+chunks.json
