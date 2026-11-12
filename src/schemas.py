@@ -1,7 +1,11 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from markdown_it import MarkdownIt
+from pydantic import BaseModel, Field, computed_field, field_validator
+
+
+ANSWER_MARKDOWN = MarkdownIt('commonmark', {'html': False}).enable('table').disable('image')
 
 
 class ChatMessage(BaseModel):
@@ -33,6 +37,11 @@ class Source(BaseModel):
 class QueryResponse(BaseModel):
     answer: str
     sources: list[Source]
+
+    @computed_field
+    @property
+    def answer_html(self) -> str:
+        return ANSWER_MARKDOWN.render(self.answer)
 
 
 class HealthResponse(BaseModel):

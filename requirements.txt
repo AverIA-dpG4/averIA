@@ -9,3 +9,4 @@ chromadb>=1,<2
 python-dotenv>=1,<2
 pymupdf4llm
 scikit-learn
+markdown-it-py>=4,<5

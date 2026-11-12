@@ -127,7 +127,9 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
             raise HTTPException(409, 'Prepare el índice documental antes de consultar.')
         previous = next((message.content for message in reversed(body.history) if message.role == 'user'), '')
         search_text = f'{previous} {body.question}' if previous else body.question
-        results = buscar_hibrido_sklearn(search_text, collection=collection, model=embedding_model, max_distance=0.75)
+        results = buscar_hibrido_sklearn(
+            search_text, top_k=20, collection=collection, model=embedding_model, max_distance=0.75
+        )
         sources = [
             {
                 'document': result['metadata']['doc_id'],

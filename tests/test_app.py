@@ -36,6 +36,35 @@ def test_consult_main_collection_and_persistence(app, tmp_path):
     assert restarted.post('/api/query', json={'question': 'bomba'}).json()['sources'][0]['page'] == 1
 
 
+def test_query_renders_markdown_and_escapes_model_html(tmp_path):
+    markdown = '## Pasos\n\n**Importante**\n\n| Nivel | Estado |\n| --- | --- |\n| MIN | Bajo |\n\n<script>alert(1)</script>'
+    app = create_app(tmp_path, FakeEmbeddings(), lambda *args: markdown)
+    seed(app)
+    response = TestClient(app).post('/api/query', json={'question': 'bomba'})
+    assert response.status_code == 200
+    data = response.json()
+    assert data['answer'] == markdown
+    assert '<h2>Pasos</h2>' in data['answer_html']
+    assert '<strong>Importante</strong>' in data['answer_html']
+    assert '<table>' in data['answer_html'] and '<th>Nivel</th>' in data['answer_html']
+    assert '<script>' not in data['answer_html']
+    assert data['sources'][0]['document'] == 'manual.pdf'
+
+
+@pytest.mark.parametrize('count', [3, 25])
+def test_query_returns_up_to_twenty_sources(app, count):
+    app.state.collection.add(
+        ids=[f'fragmento-{i}' for i in range(count)],
+        documents=['La bomba necesita revisión.'] * count,
+        embeddings=[[1.0, 0.0]] * count,
+        metadatas=[{'doc_id': 'manual.pdf', 'page_start': i, 'page_end': i}
+                   for i in range(1, count + 1)],
+    )
+    response = TestClient(app).post('/api/query', json={'question': 'bomba'})
+    assert response.status_code == 200
+    assert len(response.json()['sources']) == min(count, 20)
+
+
 def test_empty_questions_and_index(app):
     client = TestClient(app)
     assert client.post('/api/query', json={'question': '  '}).status_code == 422
