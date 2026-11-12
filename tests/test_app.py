@@ -5,12 +5,20 @@ from fastapi.testclient import TestClient
 from src.main import create_app
 
 
+def metadata_for(document, page, page_end, *, status='current'):
+    return {
+        'doc_id': document, 'doc_type': 'MAN', 'unit_id': 'seccion', 'unit_type': 'section',
+        'citation': document, 'source_file': document, 'status': status,
+        'page_start': page, 'page_end': page_end,
+    }
+
+
 def seed(app, document='manual.pdf', text='La bomba necesita revision.', embedding=(1.0, 0.0)):
     app.state.collection.add(
         ids=['fragmento'],
         documents=[text],
         embeddings=[list(embedding)],
-        metadatas=[{'doc_id': document, 'page_start': 1, 'page_end': 2}],
+        metadatas=[metadata_for(document, 1, 2)],
     )
 
 
@@ -57,12 +65,26 @@ def test_query_returns_up_to_twenty_sources(app, count):
         ids=[f'fragmento-{i}' for i in range(count)],
         documents=['La bomba necesita revisión.'] * count,
         embeddings=[[1.0, 0.0]] * count,
-        metadatas=[{'doc_id': 'manual.pdf', 'page_start': i, 'page_end': i}
-                   for i in range(1, count + 1)],
+        metadatas=[metadata_for('manual.pdf', i, i) for i in range(1, count + 1)],
     )
     response = TestClient(app).post('/api/query', json={'question': 'bomba'})
     assert response.status_code == 200
     assert len(response.json()['sources']) == min(count, 20)
+
+
+def test_query_excludes_superseded_procedure(app):
+    app.state.collection.add(
+        ids=['vigente', 'sustituido'],
+        documents=['Procedimiento vigente de la bomba.', 'Procedimiento sustituido de la bomba.'],
+        embeddings=[[1.0, 0.0]] * 2,
+        metadatas=[
+            metadata_for('HTM240-PRC-003', 21, 21),
+            metadata_for('HTM240-PRC-003', 59, 59, status='replaced'),
+        ],
+    )
+    response = TestClient(app).post('/api/query', json={'question': 'HTM240-PRC-003'})
+    assert response.status_code == 200
+    assert [source['page'] for source in response.json()['sources']] == [21]
 
 
 def test_empty_questions_and_index(app):

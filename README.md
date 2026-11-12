@@ -1,62 +1,46 @@
-# **AverIA**
-Sistema de asistencia técnica y diagnóstico automotriz basado en generación aumentada por recuperación (RAG). El proyecto permite consultar la documentación técnica oficial del vehículo ThermoDrive HTM-240 en lenguaje natural, garantizando respuestas fundamentadas, trazabilidad documental y eliminación de alucinaciones.
+# AverIA
 
-## Sobre los ficheros base
-Todos los ficheros vacíos se deben subir por primera vez desde Main. Una vez subidos, se trabajará con ellos desde las ramas.
+Asistente técnico para consultar la documentación del ThermoDrive HTM-240.
 
-## Sobre las librerías
-En el fichero requirements.txt se deben agregar las librerías que se utilicen. Se debe utilizar el mismo formato para todas las librerías agregadas. El objetivo del fichero es instalar todas las librerías con _pip install_.
+## Instalación y ejecución
 
-## Guía de GIT y gestión de ramas
-### Básicos 
-#### **Para trabajar en tu rama:**
-git add *fichero_por_añadir*
-**para subir todo a repositiorio local:**
-git add . 
-git commit -m "información sobre los cambios"
-**para subir los cambios a la rama:**
-git push 
-**para bajar cambios de repositorio remoto a local:**
-git pull 
+ChromaDB depende de ONNX Runtime. ONNX Runtime publica ruedas para Python 3.11–3.14, pero no para Python 3.15, por lo que `pip` no puede resolver las dependencias en el Python 3.15 de este equipo. Usa Python 3.12 y crea un entorno virtual nuevo desde la raíz del repositorio.
 
-### Uso de ramas
-**crear rama:**
-git branch *nombre-de-la-rama*
-
-**crear rama y entrar en ella:**
-git checkout -b *nombre-de-la-rama*
-
-**subir rama a github por primera vez:**
-git push -u origin *nombre-de-la-rama*
-
-**cambiar de rama:**
-git checkout *nombre-de-la-rama*
-
-**actualiza con la rama principal (main):**
-git pull origin *main*
-
-**fusiona tu rama de trabajo:**
-git merge *nombre-de-la-rama*
-
-**ADVERTENCIA:** siempre hacer git pull en la rama en la que se va a trabajar antes de empezar
-
-## Chat web de AverIA
-
-Desde la raíz del repositorio, instala las dependencias en el entorno virtual:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```bash
+python3.12 -m venv .venv312
+.venv312/bin/python -m pip install --upgrade pip
+.venv312/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+.venv312/bin/python -m pip install -r requirements.txt
 ```
 
-Configura `AVERIA_API_KEY`, `AVERIA_MODEL` y `AVERIA_API_URL` en el entorno o copia `.env.example` a `.env` y completa las tres variables.
-`AVERIA_API_URL` debe contener la URL completa del endpoint de Chat Completions. La generación envía al proveedor la pregunta, el historial y los fragmentos recuperados.
+En Windows, sustituye `python3.12` por el lanzador `py -3.12` y `.venv312/bin/python` por `.venv312\Scripts\python.exe`.
 
-```powershell
-.\.venv\Scripts\python.exe -m src.preparar_indice
-.\.venv\Scripts\python.exe -m uvicorn src.main:app --host 127.0.0.1 --port 8002
+`ejecutar` extrae el PDF completo del repositorio, crea los fragmentos, calcula los embeddings con `BAAI/bge-m3`, escribe el índice Chroma y muestra los pasajes recuperados con sus citas. Sentence Transformers descarga el modelo en la primera ejecución si aún no está en caché.
+
+También puedes construir el índice una vez y reutilizarlo en consultas posteriores.
+
+```bash
+.venv312/bin/python -m src.main indexar
+.venv312/bin/python -m src.main consultar "¿Qué significa HTM-0142?" --version V2.0
 ```
 
-La preparación usa el PDF consolidado y el chunking de main. La primera ejecución puede descargar el modelo local BAAI/bge-m3. La búsqueda híbrida del chat lee la colección `manual_mecanica` de `data/processed/chroma_db`. El índice del prototipo anterior, en `data/averia/chroma`, se conserva por separado.
+Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
 
-Abre http://127.0.0.1:8002 para consultar o http://127.0.0.1:8002/docs para ver la API.
+## Fuentes y relaciones
+
+La búsqueda combina TF-IDF y similitud vectorial. Prioriza los identificadores de la pregunta y, si hay espacio entre los resultados, incorpora destinos de referencias y boletines relacionados. Si el apartado citado no figura en el índice, devuelve un pasaje del documento y lo indica. Cada pasaje incluye una cita, su página o intervalo y un enlace `file://…#page=N` al PDF original. El enlace se usa en el equipo donde está el PDF, con un visor que admita el ancla de página. Puedes fijar la versión del vehículo con `--version` y consultar documentos obsoletos con `--incluir-sustituidos`.
+
+La CLI devuelve pasajes citados. El resultado estructurado de `buscar_hibrido_sklearn` incluye `fuente` con los campos que acepta `guardar_respuesta` en SQLite. Para evaluar la recuperación con preguntas CSV, consulta [la guía de evaluación](docs/evaluation.md).
+
+## Chat web
+
+Copia `.env.example` a `.env` y configura `AVERIA_API_KEY`, `AVERIA_MODEL` y `AVERIA_API_URL`. Esta última debe contener la URL completa del endpoint de Chat Completions. El proveedor recibe la pregunta, el historial y los fragmentos recuperados.
+
+```powershell
+.\.venv312\Scripts\python.exe -m src.preparar_indice
+.\.venv312\Scripts\python.exe -m uvicorn src.main:app --host 127.0.0.1 --port 8002
+```
+
+Abre http://127.0.0.1:8002. El chat usa la misma colección `manual_mecanica` que la CLI y muestra hasta 20 fuentes de documentos vigentes.
+
+Los nuevos ficheros base se incorporan primero a la rama principal. Las dependencias se mantienen en `requirements.txt`.

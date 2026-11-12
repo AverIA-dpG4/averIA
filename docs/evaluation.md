@@ -2,7 +2,7 @@
 
 Comprueba si AverIA responde correctamente a una batería de preguntas.
 
-> AverIA todavía no tiene un flujo que responda preguntas. Hasta que exista, se usa un adaptador **simulado** (`src/evaluation/simulado.py`) con respuestas fijas sobre un dispositivo ficticio (DX-1). Sus resultados no validan AverIA.
+> El adaptador predeterminado es simulado y usa preguntas del dispositivo ficticio DX-1. Para evaluar los pasajes recuperados del ThermoDrive, usa el adaptador documental indicado más abajo.
 
 ## 1. Preparar las preguntas
 
@@ -37,10 +37,11 @@ Muestra las correctas sobre las revisadas, las incorrectas (indicando cuántas s
 
 ## Conectar AverIA
 
-Crea un módulo con una función `ask(pregunta: str) -> str` que devuelva la respuesta de AverIA, y pásalo con `--adaptador`:
+Construye el índice y selecciona el adaptador que devuelve los pasajes citados. La revisión manual comprueba si esos pasajes contienen la evidencia esperada.
 
 ```bash
-.venv\Scripts\python.exe -m src.evaluation.evaluar ejecutar <preguntas.csv> --adaptador src.averia_adapter:ask
+python -m src.main indexar
+python -m src.evaluation.evaluar ejecutar src/test/csv/PreguntasRespuestas.csv --adaptador src.search:ask
 ```
 
 El texto de los errores se guarda tal cual, así que no incluyas claves en los mensajes de excepción.

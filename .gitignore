@@ -6,6 +6,6 @@ data/app/
 .DS_Store
 .env
 data/averia/
-data/processed/chroma_db/
+data/processed/
 extracted.md
 chunks.json

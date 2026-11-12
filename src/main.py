@@ -1,46 +1,59 @@
+"""Punto de entrada para construir y consultar el índice de AverIA."""
+import argparse
 import json
 from pathlib import Path
 
+# Permite tanto `python -m src.main` como `python src/main.py`.
+if __package__ in (None, ""):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "src"
+
+from .chunk_utils import ALL_VERSIONS
+from .config import DB_PATH, PDF_PATH
+from .search import buscar_hibrido_sklearn, formatear_resultados
+from .text_to_vect import extraer_fragmentos, indexar_fragmentos
 
 
-def main():
-    if __package__:
-        from .chunking import TextChunker
-        from .config import PDF_PATH
-        from .ingest import PDFIngestor
-    else:
-        from chunking import TextChunker
-        from config import PDF_PATH
-        from ingest import PDFIngestor
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="accion", required=True)
+    for accion in ("indexar", "consultar", "ejecutar"):
+        cmd = commands.add_parser(accion)
+        cmd.add_argument("--db", type=Path, default=DB_PATH)
+        if accion != "consultar":
+            cmd.add_argument("--pdf", type=Path, default=PDF_PATH)
+            cmd.add_argument("--exportar-chunks", type=Path)
+        if accion != "indexar":
+            cmd.add_argument("pregunta")
+            cmd.add_argument("--top-k", type=int, default=5)
+            cmd.add_argument("--version", choices=ALL_VERSIONS)
+            cmd.add_argument("--incluir-sustituidos", action="store_true")
+    args = parser.parse_args(argv)
 
-    pdf_path = PDF_PATH
-
-    # Extract text from the PDF
-    ingestor = PDFIngestor(str(pdf_path))
-    pages = ingestor.extract_pages()
-
-    print(f"Extracted {len(pages)} pages.")
-
-    # Split extracted text into chunks
-    chunker = TextChunker()
-
-    chunks = chunker.create_chunks(
-        pages,
-        source_file=pdf_path.name
-    )
-
-    print(f"Created {len(chunks)} chunks.")
-
-    # Save chunks to a JSON file
-    with open("chunks.json", "w", encoding="utf-8") as file:
-        json.dump(chunks, file, ensure_ascii=False, indent=2)
-
-    print("Chunks saved to chunks.json")
+    try:
+        if args.accion != "consultar":
+            pages, chunks = extraer_fragmentos(args.pdf)
+            cantidad = indexar_fragmentos(chunks, args.db, progreso=True)
+            print(f"{len(pages)} páginas y {cantidad} fragmentos vectorizados en {args.db}.")
+            if args.exportar_chunks:
+                args.exportar_chunks.write_text(
+                    json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8",
+                )
+        if args.accion != "indexar":
+            resultados = buscar_hibrido_sklearn(
+                args.pregunta, top_k=args.top_k, db_path=args.db, version=args.version,
+                incluir_sustituidos=args.incluir_sustituidos,
+            )
+            print(formatear_resultados(resultados))
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"Error: {error}\n")
+    return 0
 
 
 if __name__ == '__main__':
-    main()
-    raise SystemExit(0)
+    raise SystemExit(main())
 
 
 import os
@@ -48,16 +61,13 @@ from pathlib import Path
 from uuid import uuid4
 from urllib.parse import urlsplit
 
-import chromadb
 import httpx
-from chromadb.config import Settings
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from src.config import COLLECTION_NAME, DB_PATH
-from src.search import buscar_hibrido_sklearn
+from src.indexing import abrir_indice
 from src.schemas import HealthResponse, QueryRequest, QueryResponse
 
 def load_environment(root: Path):
@@ -107,10 +117,7 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
 
     path = Path(data_dir or DB_PATH)
     path.mkdir(parents=True, exist_ok=True)
-    client = chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
-    collection = client.get_or_create_collection(
-        name=COLLECTION_NAME, embedding_function=None, configuration={'hnsw': {'space': 'cosine'}},
-    )
+    collection = abrir_indice(path, crear=True)
     app.state.collection = collection
 
     @app.get('/')
@@ -132,9 +139,9 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
         )
         sources = [
             {
-                'document': result['metadata']['doc_id'],
-                'page': result['metadata']['page_start'],
-                'page_end': result['metadata']['page_end'],
+                'document': result['fuente']['doc_code'],
+                'page': result['fuente']['pagina'],
+                'page_end': result['fuente']['pagina_fin'],
                 'text': result['text'],
             }
             for result in results
