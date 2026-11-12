@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS conversacion (
     usuario_id      INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
     titulo          TEXT,
     version_sistema TEXT    CHECK (version_sistema IN ('V1.0', 'V1.1', 'V2.0')),
-    creada_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    -- FR-17: circuito al que se limita la búsqueda en este chat. NULL = todos.
+    subsistema      TEXT    CHECK (subsistema IN ('CIR-01', 'CIR-02', 'CIR-03')),
+    creada_en      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     actualizada_en  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     archivada       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1)),
     -- REQ-17: los chats no se borran de verdad para conservar el registro de auditoría.

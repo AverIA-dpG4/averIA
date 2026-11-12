@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from src.database.db import conectar, crear
+from src.database.db import PROYECTO, conectar, crear, ruta_por_defecto
 
 TABLAS = {"usuario", "sesion", "conversacion", "mensaje", "fuente", "feedback"}
 
@@ -64,3 +64,15 @@ def test_valores_no_permitidos(bd):
 
 def test_nuevo_mensaje_actualiza_la_conversacion(bd):
     assert bd.execute("SELECT actualizada_en FROM conversacion").fetchone()[0] == "2030-01-01T00:00:00Z"
+
+
+def test_ruta_por_defecto_no_depende_de_la_carpeta_actual(tmp_path, monkeypatch):
+    monkeypatch.delenv("AVERIA_DB", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert ruta_por_defecto() == PROYECTO / "data" / "app" / "averia.db"
+    assert (PROYECTO / "src" / "database" / "db.py").exists()
+
+
+def test_ruta_configurable_con_variable_de_entorno(tmp_path, monkeypatch):
+    monkeypatch.setenv("AVERIA_DB", str(tmp_path / "servidor.db"))
+    assert ruta_por_defecto() == tmp_path / "servidor.db"

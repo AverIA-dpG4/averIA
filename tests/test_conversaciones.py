@@ -5,7 +5,7 @@ import pytest
 
 from src.database.conversaciones import (
     archivar_conversacion, borrar_conversacion, crear_conversacion, guardar_pregunta,
-    guardar_respuesta, historial, listar_conversaciones, valorar_respuesta,
+    guardar_respuesta, historial, listar_conversaciones, listar_todas_las_conversaciones, valorar_respuesta,
 )
 from src.database.db import conectar, crear
 from src.database.usuario import crear_usuario
@@ -73,6 +73,29 @@ def test_borrar_conserva_los_mensajes(ruta):
     borrar_conversacion(chat, ruta=ruta)
     assert listar_conversaciones(1, ruta=ruta) == []
     assert len(historial(chat, ruta=ruta)) == 1
+
+
+def test_el_administrador_ve_todas_incluidas_borradas(ruta):
+    de_ana = crear_conversacion(1, titulo="de Ana", ruta=ruta)
+    borrada = crear_conversacion(1, titulo="borrada", ruta=ruta)
+    crear_conversacion(2, titulo="de Luis", ruta=ruta)
+    borrar_conversacion(borrada, ruta=ruta)
+    guardar_pregunta(borrada, "pregunta antes de borrar", ruta=ruta)
+
+    todas = {c["titulo"]: c for c in listar_todas_las_conversaciones(ruta=ruta)}
+    assert set(todas) == {"de Ana", "borrada", "de Luis"}
+    assert todas["borrada"]["borrado"] == 1 and todas["de Luis"]["email"] == "luis@taller.es"
+    assert historial(borrada, ruta=ruta)[0]["contenido"] == "pregunta antes de borrar"
+    assert [c["id"] for c in listar_conversaciones(1, ruta=ruta)] == [de_ana]
+
+
+def test_subsistema_de_la_conversacion(ruta):
+    chat = crear_conversacion(1, "V2.0", subsistema="CIR-02", ruta=ruta)
+    assert listar_conversaciones(1, ruta=ruta)[0]["subsistema"] == "CIR-02"
+    assert listar_todas_las_conversaciones(ruta=ruta)[0]["id"] == chat
+    crear_conversacion(1, ruta=ruta)  # sin subsistema: se busca en todos
+    with pytest.raises(sqlite3.IntegrityError):
+        crear_conversacion(1, subsistema="CIR-09", ruta=ruta)
 
 
 def test_valorar_y_cambiar_valoracion(ruta):

@@ -8,11 +8,11 @@ from contextlib import closing
 from .db import RUTA, conectar
 
 
-def crear_conversacion(usuario_id, version_sistema=None, titulo=None, ruta=RUTA) -> int:
+def crear_conversacion(usuario_id, version_sistema=None, titulo=None, subsistema=None, ruta=RUTA) -> int:
     with closing(conectar(ruta)) as db, db:
         cursor = db.execute(
-            "INSERT INTO conversacion (usuario_id, version_sistema, titulo) VALUES (?, ?, ?)",
-            (usuario_id, version_sistema, titulo),
+            "INSERT INTO conversacion (usuario_id, version_sistema, titulo, subsistema) VALUES (?, ?, ?, ?)",
+            (usuario_id, version_sistema, titulo, subsistema),
         )
         return cursor.lastrowid
 
@@ -21,11 +21,26 @@ def listar_conversaciones(usuario_id, ruta=RUTA) -> list[dict]:
     """Chats visibles del usuario, el de actividad más reciente primero."""
     with closing(conectar(ruta)) as db:
         filas = db.execute(
-            """SELECT id, titulo, version_sistema, creada_en, actualizada_en
+            """SELECT id, titulo, version_sistema, subsistema, creada_en, actualizada_en
                FROM conversacion
                WHERE usuario_id = ? AND archivada = 0 AND borrado = 0
                ORDER BY actualizada_en DESC, id DESC""",
             (usuario_id,),
+        ).fetchall()
+    return [dict(f) for f in filas]
+
+
+def listar_todas_las_conversaciones(ruta=RUTA) -> list[dict]:
+    """Para el administrador (FR-8, FR-14): las de todos los usuarios, incluidas archivadas y borradas.
+
+    Quien la llame debe comprobar antes que el usuario de la sesión tiene rol 'admin'.
+    """
+    with closing(conectar(ruta)) as db:
+        filas = db.execute(
+            """SELECT c.id, u.email, c.titulo, c.version_sistema, c.subsistema,
+                      c.creada_en, c.actualizada_en, c.archivada, c.borrado
+               FROM conversacion c JOIN usuario u ON u.id = c.usuario_id
+               ORDER BY c.actualizada_en DESC, c.id DESC"""
         ).fetchall()
     return [dict(f) for f in filas]
 
