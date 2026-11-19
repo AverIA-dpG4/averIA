@@ -7,15 +7,11 @@ from .config import COLLECTION_NAME
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
 
 
-class IndexNotFoundError(ValueError):
-    pass
-
-
-def abrir_indice(db_path, *, crear=False):
+def open_index(db_path, *, create=False):
     import chromadb
 
     client = chromadb.PersistentClient(path=str(db_path))
-    if crear:
+    if create:
         return client.get_or_create_collection(
             name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}, embedding_function=None,
         )
@@ -24,7 +20,7 @@ def abrir_indice(db_path, *, crear=False):
     return client.get_collection(name=COLLECTION_NAME, embedding_function=None)
 
 
-def guardar_metadata(metadata):
+def serialize_metadata(metadata):
     return {
         **{f"aplica_{v}": v in metadata["applicable_versions"] for v in ALL_VERSIONS},
         **{
@@ -34,7 +30,7 @@ def guardar_metadata(metadata):
     }
 
 
-def leer_metadata(metadata):
+def deserialize_metadata(metadata):
     return {
         key: json.loads(value) if key in LIST_FIELDS and isinstance(value, str) else value
         for key, value in metadata.items()

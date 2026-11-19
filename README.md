@@ -27,6 +27,7 @@ También puedes construir el índice una vez y reutilizarlo en consultas posteri
 
 Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
 
+<<<<<<< HEAD
 ## Gestión de PDFs individuales
 
 ```python
@@ -47,6 +48,19 @@ El índice del corpus guarda `source_file` como ruta absoluta y deriva los IDs d
 `replace_document()` lanza `FileNotFoundError` si falta el PDF. `delete_document()` elimina lo que quede del PDF o de sus chunks y, si ya faltan ambos, devuelve `deleted_file=False` y `deleted_chunks=0`. Las rutas absolutas, los recorridos con `..` y los enlaces que redirigen el destino se rechazan con `ValueError`.
 
 El gestor prepara el PDF y sus embeddings antes de escribir. Aplica los cambios en Chroma antes de sustituir o borrar el archivo. Si una escritura falla, intenta restaurar las filas anteriores y propaga el error. Si también falla esa restauración, el error indica que el índice puede haber quedado incompleto. Las operaciones del gestor se serializan dentro de un proceso. Un cierre abrupto del proceso entre la escritura en Chroma y la operación sobre el PDF puede requerir recuperar el índice.
+=======
+Para añadir un PDF subido desde la interfaz (un objeto con `name` y `getvalue()`):
+
+```python
+from src.file_manager import add_document
+
+resultado = add_document(archivo_subido)
+```
+
+`add_document` guarda el PDF en `data/raw`, crea sus chunks y embeddings y los añade a Chroma sin borrar otros PDF. Devuelve el nombre, la ruta, el número de chunks y el estado. Si el nombre ya existe, guarda el nuevo archivo con un sufijo. Los PDF sin estructura HTM240 se fragmentan por páginas; necesitan texto extraíble, ya que no se incorpora OCR. `process_files(archivos)` permite añadir varios y devuelve el resultado o error de cada uno.
+
+La indexación actualiza únicamente los chunks de los PDF recibidos. Los identificadores de los chunks generados incluyen un identificador del archivo para evitar colisiones entre PDF.
+>>>>>>> 15e96266f70bfbd4b8374b285c99babe8cdb7a35
 
 ## Fuentes y relaciones
 

@@ -13,7 +13,7 @@ if __package__ in (None, ""):
 from .chunk_utils import ALL_VERSIONS
 from .config import DB_PATH, PDF_PATH
 from .search import buscar_hibrido_sklearn, formatear_resultados
-from .text_to_vect import extraer_fragmentos, indexar_fragmentos
+from .text_to_vect import extract_chunks, index_chunks
 
 
 def main(argv=None):
@@ -34,8 +34,8 @@ def main(argv=None):
 
     try:
         if args.accion != "consultar":
-            pages, chunks = extraer_fragmentos(args.pdf)
-            cantidad = indexar_fragmentos(chunks, args.db, progreso=True)
+            pages, chunks = extract_chunks(args.pdf)
+            cantidad = index_chunks(chunks, args.db, progress=True)
             print(f"{len(pages)} páginas y {cantidad} fragmentos vectorizados en {args.db}.")
             if args.exportar_chunks:
                 args.exportar_chunks.write_text(
