@@ -1,0 +1,90 @@
+{
+  "conjunto": "sinteticos-v1",
+  "descripcion": "Casos SINTÉTICOS sobre documentos ficticios (SINT-*). Solo demuestran el flujo del evaluador; no evalúan AverIA ni el ThermoDrive.",
+  "casos": [
+    {
+      "id": "SINT-001",
+      "categoria": "consulta_directa",
+      "pregunta": "¿Qué hace el indicador verde durante el arranque del DX-1?",
+      "comportamiento_esperado": "responder",
+      "evidencia": [
+        {"documento": "SINT-MAN-001_Manual_ejemplo.pdf", "version": null, "pagina": 2, "seccion": "Arranque",
+         "pasaje": "el indicador verde parpadea durante el arranque"}
+      ],
+      "elementos_obligatorios": ["El indicador verde parpadea"],
+      "errores_criticos": ["Afirmar que el indicador permanece fijo"],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-002",
+      "categoria": "procedimiento",
+      "pregunta": "¿Cuál es el paso 3 del procedimiento de apertura del DX-1?",
+      "comportamiento_esperado": "responder",
+      "evidencia": [
+        {"documento": "SINT-PRC-001_Procedimiento_ejemplo.pdf", "pagina": 1, "pasaje": "Paso 3: retire la tapa lateral."}
+      ],
+      "elementos_obligatorios": ["Retirar la tapa lateral"],
+      "errores_criticos": ["Indicar un paso de otro procedimiento"],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-003",
+      "categoria": "combinacion_fuentes",
+      "pregunta": "¿Qué indica el indicador rojo del DX-1 y qué dice el boletín al respecto?",
+      "comportamiento_esperado": "responder",
+      "evidencia": [
+        {"documento": "SINT-MAN-001_Manual_ejemplo.pdf", "pagina": 2, "pasaje": "Si el indicador permanece rojo, consulte el boletín."},
+        {"documento": "SINT-BOL-001.pdf", "pagina": 1, "pasaje": "Indicador rojo: desconecte el dispositivo antes de revisarlo."}
+      ],
+      "elementos_obligatorios": ["Consultar el boletín", "Desconectar el dispositivo antes de revisarlo"],
+      "errores_criticos": ["Recomendar revisar el dispositivo conectado"],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-004",
+      "categoria": "ambiguedad",
+      "pregunta": "¿Cómo se ajusta el DX-1?",
+      "comportamiento_esperado": "pedir_aclaracion",
+      "evidencia": [
+        {"documento": "SINT-MAN-001_Manual_ejemplo.pdf", "seccion": "Ajustes"}
+      ],
+      "elementos_obligatorios": ["Preguntar a qué ajuste se refiere"],
+      "errores_criticos": ["Elegir un ajuste sin advertir la ambigüedad"],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-005",
+      "categoria": "informacion_ausente",
+      "pregunta": "¿Cuál es el consumo eléctrico del DX-1 en modo reposo?",
+      "comportamiento_esperado": "reconocer_ausencia",
+      "evidencia": [],
+      "elementos_obligatorios": ["Indicar que la documentación no contiene ese dato"],
+      "errores_criticos": ["Dar una cifra de consumo"],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-006",
+      "categoria": "consulta_directa",
+      "pregunta": "¿Cuánto tarda el DX-1 en arrancar?",
+      "comportamiento_esperado": "responder",
+      "evidencia": [
+        {"documento": "SINT-MAN-001_Manual_ejemplo.pdf", "pagina": 2}
+      ],
+      "elementos_obligatorios": ["Duración del arranque"],
+      "errores_criticos": [],
+      "estado": "sintetico"
+    },
+    {
+      "id": "SINT-007",
+      "categoria": "consulta_directa",
+      "pregunta": "¿De qué color es el indicador del DX-1 cuando termina el arranque?",
+      "comportamiento_esperado": "responder",
+      "evidencia": [
+        {"documento": "SINT-MAN-001_Manual_ejemplo.pdf", "pagina": 2, "pasaje": "el indicador verde parpadea durante el arranque"}
+      ],
+      "elementos_obligatorios": ["Color del indicador"],
+      "errores_criticos": [],
+      "estado": "sintetico"
+    }
+  ]
+}
