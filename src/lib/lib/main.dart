@@ -8,7 +8,6 @@ void main() {
   runApp(const AveriaApp());
 }
 
-// Datos de la sesión abierta (los devuelve el servidor al iniciar sesión)
 class Sesion {
   static int idActual = 0;
   static String nombreActual = "Mecánico";
@@ -31,8 +30,8 @@ class AveriaApp extends StatefulWidget {
 }
 
 class _AveriaAppState extends State<AveriaApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-  Color _seedColor = Colors.blue;
+  ThemeMode _themeMode = ThemeMode.light;
+  Color _seedColor = const Color(0xFF005BB5);
 
   void cambiarTema(bool isDark) {
     setState(() {
@@ -50,15 +49,22 @@ class _AveriaAppState extends State<AveriaApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AverIA',
+      debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: ThemeData(
-        colorSchemeSeed: _seedColor,
-        brightness: Brightness.light,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: _seedColor,
+          primary: _seedColor,
+          brightness: Brightness.light,
+        ),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
-        colorSchemeSeed: _seedColor,
-        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: _seedColor,
+          primary: _seedColor,
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
       ),
       initialRoute: '/',
@@ -75,10 +81,6 @@ class _AveriaAppState extends State<AveriaApp> {
   }
 }
 
-// ==========================================
-// WIDGETS REUTILIZABLES
-// ==========================================
-
 class FondoDegradado extends StatelessWidget {
   final Widget child;
   const FondoDegradado({super.key, required this.child});
@@ -86,9 +88,10 @@ class FondoDegradado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
     final colores = isDark
-        ? [Colors.black, Colors.blue.shade900]
-        : [Colors.blue.shade100, Colors.blue.shade300];
+        ? [const Color(0xFF0A2463), primary.withValues(alpha: 0.35)]
+        : [Colors.white, primary.withValues(alpha: 0.08)];
 
     return Container(
       decoration: BoxDecoration(
@@ -111,6 +114,11 @@ class BotonDegradado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final secundario = HSLColor.fromColor(primary)
+        .withLightness((HSLColor.fromColor(primary).lightness + 0.12).clamp(0.0, 1.0))
+        .toColor();
+
     return Container(
       width: 300,
       height: 50,
@@ -119,7 +127,7 @@ class BotonDegradado extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.blue.shade400, Colors.purple.shade500],
+          colors: [primary, secundario],
         ),
       ),
       child: Material(
@@ -159,6 +167,9 @@ class CampoTextoCustom extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+
     return SizedBox(
       width: 300,
       child: TextField(
@@ -168,22 +179,25 @@ class CampoTextoCustom extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           filled: true,
-          fillColor: Theme.of(context).brightness == Brightness.dark
-              ? Colors.blueGrey.shade900
-              : Colors.white,
-          border: OutlineInputBorder(
+          fillColor: isDark ? Colors.blueGrey.shade900 : Colors.white,
+          enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(15),
-            borderSide: BorderSide.none,
+            borderSide: BorderSide(
+              color: isDark ? Colors.transparent : primary.withValues(alpha: 0.3),
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide(
+              color: primary,
+              width: 2,
+            ),
           ),
         ),
       ),
     );
   }
 }
-
-// ==========================================
-// PANTALLAS (Vistas)
-// ==========================================
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -235,6 +249,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       body: FondoDegradado(
         child: Center(
@@ -242,7 +258,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.engineering, size: 80, color: Colors.blue.shade400),
+                Icon(Icons.engineering, size: 80, color: primary),
                 const Text("AverIA", style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 20),
                 CampoTextoCustom(
@@ -343,6 +359,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       body: FondoDegradado(
         child: Center(
@@ -351,7 +369,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const SizedBox(height: 30),
-                Icon(Icons.person_add, size: 80, color: Colors.blue.shade400),
+                Icon(Icons.person_add, size: 80, color: primary),
                 const Text("Crear Cuenta", style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 CampoTextoCustom(label: "Nombre completo", controller: _nombreController),
@@ -399,13 +417,14 @@ class ChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
     final burbujaColor = isDark ? Colors.blueGrey.shade900 : Colors.white;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text("AverIA", style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
-        backgroundColor: isDark ? Colors.black : Colors.blue.shade100,
+        backgroundColor: isDark ? const Color(0xFF0A2463) : Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.settings),
@@ -416,16 +435,16 @@ class ChatScreen extends StatelessWidget {
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
-          children: const [
-            SizedBox(height: 50),
-            Padding(
+          children: [
+            const SizedBox(height: 50),
+            const Padding(
               padding: EdgeInsets.all(16.0),
               child: Text("Historial de Diagnósticos", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ),
-            Divider(),
-            ListTile(leading: Icon(Icons.build), title: Text("Fallo Motor Audi A4")),
-            ListTile(leading: Icon(Icons.directions_car), title: Text("Transmisión BMW")),
-            ListTile(leading: Icon(Icons.warning), title: Text("Código OBD2 P0420")),
+            const Divider(),
+            ListTile(leading: Icon(Icons.build, color: primary), title: const Text("Fallo Motor Audi A4")),
+            ListTile(leading: Icon(Icons.directions_car, color: primary), title: const Text("Transmisión BMW")),
+            ListTile(leading: Icon(Icons.warning, color: primary), title: const Text("Código OBD2 P0420")),
           ],
         ),
       ),
@@ -439,13 +458,14 @@ class ChatScreen extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.smart_toy, color: Colors.blue.shade400, size: 30),
+                      Icon(Icons.smart_toy, color: primary, size: 30),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.all(15),
                           decoration: BoxDecoration(
                             color: burbujaColor,
+                            border: isDark ? null : Border.all(color: primary.withValues(alpha: 0.25)),
                             borderRadius: const BorderRadius.only(
                               topLeft: Radius.circular(20),
                               topRight: Radius.circular(20),
@@ -466,9 +486,9 @@ class ChatScreen extends StatelessWidget {
               padding: const EdgeInsets.only(left: 5, top: 5, right: 5, bottom: 10),
               child: Row(
                 children: [
-                  IconButton(icon: const Icon(Icons.attach_file), onPressed: () => _subirDocumento(context)),
-                  IconButton(icon: const Icon(Icons.camera_alt), onPressed: () {}),
-                  IconButton(icon: const Icon(Icons.mic), onPressed: () {}),
+                  IconButton(icon: Icon(Icons.attach_file, color: primary), onPressed: () => _subirDocumento(context)),
+                  IconButton(icon: Icon(Icons.camera_alt, color: primary), onPressed: () {}),
+                  IconButton(icon: Icon(Icons.mic, color: primary), onPressed: () {}),
                   Expanded(
                     child: TextField(
                       decoration: InputDecoration(
@@ -476,16 +496,22 @@ class ChatScreen extends StatelessWidget {
                         filled: true,
                         fillColor: isDark ? Colors.blueGrey.shade900 : Colors.white,
                         contentPadding: const EdgeInsets.all(15),
-                        border: OutlineInputBorder(
+                        enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide.none,
+                          borderSide: BorderSide(
+                            color: isDark ? Colors.transparent : primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: BorderSide(color: primary),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 5),
                   CircleAvatar(
-                    backgroundColor: Colors.blue.shade500,
+                    backgroundColor: primary,
                     child: IconButton(
                       icon: const Icon(Icons.send, color: Colors.white),
                       onPressed: () {},
@@ -521,6 +547,7 @@ class AjustesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
 
     return Scaffold(
       appBar: AppBar(
@@ -532,25 +559,29 @@ class AjustesScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
-              leading: const CircleAvatar(radius: 30, child: Icon(Icons.person)),
+              leading: CircleAvatar(
+                radius: 30,
+                backgroundColor: primary.withValues(alpha: 0.15),
+                child: Icon(Icons.person, color: primary),
+              ),
               title: Text(Sesion.nombreActual, style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text("${Sesion.emailActual}\nID: TALLER-${Sesion.idActual.toString().padLeft(3, '0')}"),
             ),
             const Divider(height: 40, thickness: 1),
-            Text("Apariencia", style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
+            Text("Apariencia", style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
             SwitchListTile(
               title: const Text("Modo Oscuro"),
               value: isDark,
               onChanged: (val) => cambiarTema(val),
             ),
             const Divider(height: 40, thickness: 1),
-            Text("Color Principal", style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
+            Text("Color Principal", style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
             Wrap(
               children: [
-                _crearBotonColor(Colors.blue, "Azul"),
-                _crearBotonColor(Colors.red, "Rojo"),
-                _crearBotonColor(Colors.green, "Verde"),
-                _crearBotonColor(Colors.orange, "Naranja"),
+                _crearBotonColor(const Color(0xFF005BB5), "Azul ARSOFT"),
+                _crearBotonColor(const Color(0xFF0A2463), "Azul Marino"),
+                _crearBotonColor(const Color(0xFF00A8E8), "Cian Tech"),
+                _crearBotonColor(const Color(0xFF455A64), "Gris Acero"),
               ],
             ),
             const Divider(height: 40, thickness: 1),
