@@ -7,6 +7,10 @@ from .config import COLLECTION_NAME
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
 
 
+class IndexNotFoundError(ValueError):
+    pass
+
+
 def open_index(db_path, *, create=False):
     import chromadb
 

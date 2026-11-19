@@ -14,37 +14,26 @@ def get_embedding_model():
     return SentenceTransformer(MODEL_NAME)
 
 
-def extract_chunks(pdf_path=PDF_PATH):
+def extract_chunks(pdf_path=PDF_PATH, *, source_file=None):
+    """Extrae un PDF y usa su ruta definitiva en las citas si se está preparando una copia."""
     from .chunking import TextChunker
     from .ingest import PDFIngestor
 
     pdf_path = Path(pdf_path).expanduser().resolve(strict=True)
+    source = pdf_path if source_file is None else Path(source_file)
     pages = PDFIngestor(str(pdf_path)).extract_pages()
-    chunks = TextChunker().create_chunks(pages, source_file=str(pdf_path))
+    chunks = TextChunker().create_chunks(pages, source_file=str(source))
     if not chunks:
-        chunks = create_generic_chunks(pages, pdf_path)
+        chunks = create_generic_chunks(pages, source)
     if not chunks:
         raise ValueError(f"No se pudo extraer texto de {pdf_path}.")
-    file_id = sha256(str(pdf_path).encode()).hexdigest()[:16]
+    file_id = sha256(str(source).encode()).hexdigest()[:16]
     for chunk in chunks:
         chunk["chunk_id"] = f"{file_id}::{chunk['chunk_id']}"
         chunk["metadata"]["file_id"] = file_id
     return pages, chunks
 
 
-<<<<<<< HEAD
-def embed_chunks(chunks, *, show_progress=False):
-    return modelo_embeddings().encode(
-        [chunk["embedding_text"] for chunk in chunks],
-        batch_size=BATCH_SIZE,
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=show_progress,
-    ).tolist()
-
-
-def indexar_fragmentos(chunks, db_path=DB_PATH, *, progreso=False):
-=======
 def create_generic_chunks(pages, pdf_path):
     from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -79,30 +68,27 @@ def create_generic_chunks(pages, pdf_path):
     return chunks
 
 
-def index_chunks(chunks, db_path=DB_PATH, *, progress=False):
->>>>>>> 15e96266f70bfbd4b8374b285c99babe8cdb7a35
-    ids = [chunk["chunk_id"] for chunk in chunks]
-    if not ids or len(ids) != len(set(ids)):
-        raise ValueError("El índice necesita fragmentos con identificadores únicos.")
-
-<<<<<<< HEAD
-    embeddings = embed_chunks(chunks, show_progress=progreso)
-    collection = abrir_indice(db_path, crear=True)
-    anteriores = set(collection.get(include=[])["ids"])
-=======
-    embeddings = get_embedding_model().encode(
+def embed_chunks(chunks, *, show_progress=False):
+    return get_embedding_model().encode(
         [chunk["embedding_text"] for chunk in chunks],
         batch_size=BATCH_SIZE,
         convert_to_numpy=True,
         normalize_embeddings=True,
-        show_progress_bar=progress,
+        show_progress_bar=show_progress,
     ).tolist()
+
+
+def index_chunks(chunks, db_path=DB_PATH, *, progress=False):
+    ids = [chunk["chunk_id"] for chunk in chunks]
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError("El índice necesita fragmentos con identificadores únicos.")
+
+    embeddings = embed_chunks(chunks, show_progress=progress)
     collection = open_index(db_path, create=True)
     # Solo retirar fragmentos antiguos de los PDF que se están indexando.
     anteriores = set()
     for source in {chunk["metadata"]["source_file"] for chunk in chunks}:
         anteriores.update(collection.get(where={"source_file": source}, include=[])["ids"])
->>>>>>> 15e96266f70bfbd4b8374b285c99babe8cdb7a35
     collection.upsert(
         ids=ids,
         documents=[chunk["text"] for chunk in chunks],

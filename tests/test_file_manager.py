@@ -1,11 +1,14 @@
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
+import pymupdf
 import pytest
 
 from src import text_to_vect
-from src.gestor_archivos import add_document, delete_document, replace_document
-from src.indexing import abrir_indice
+from src.file_manager import add_document, delete_document, process_files, replace_document
+from src.chunking import TextChunker
+from src.indexing import open_index
 from src.ingest import PDFIngestor
 
 
@@ -27,7 +30,7 @@ def documents(tmp_path, monkeypatch):
         return [{"page_number": 1, "text": Path(ingestor.pdf_path).read_text()}]
 
     monkeypatch.setattr(PDFIngestor, "extract_pages", extract_pages)
-    monkeypatch.setattr(text_to_vect, "modelo_embeddings", TestEmbeddings)
+    monkeypatch.setattr(text_to_vect, "get_embedding_model", TestEmbeddings)
     old = tmp_path / "manual.pdf"
     old.write_text(OLD_CONTENT)
     new = tmp_path / "edicion-nueva.pdf"
@@ -37,7 +40,7 @@ def documents(tmp_path, monkeypatch):
 
 
 def stored_rows(db_path, source_file):
-    rows = abrir_indice(db_path).get(
+    rows = open_index(db_path).get(
         where={"source_file": source_file},
         include=["documents", "metadatas", "embeddings"],
     )
@@ -93,7 +96,7 @@ def test_failed_replacement_preserves_pdf_and_rows(documents, monkeypatch, failu
     elif failure == "embedding":
         monkeypatch.setattr(TestEmbeddings, "encode", fail)
     elif failure == "index":
-        collection_type = type(abrir_indice(paths["db_path"]))
+        collection_type = type(open_index(paths["db_path"]))
         upsert = collection_type.upsert
 
         def write_then_fail(collection, **rows):
@@ -145,7 +148,7 @@ def test_failed_deletion_preserves_pdf_and_rows(documents, monkeypatch, failure)
     before = stored_rows(paths["db_path"], str(target))
 
     if failure == "index":
-        collection_type = type(abrir_indice(paths["db_path"]))
+        collection_type = type(open_index(paths["db_path"]))
         delete = collection_type.delete
 
         def delete_then_fail(collection, *, ids):
@@ -206,8 +209,9 @@ def test_replaces_legacy_chunks_identified_by_source_file(documents):
     paths["storage_dir"].mkdir()
     legacy = paths["storage_dir"] / old.name
     legacy.write_text(OLD_CONTENT)
-    _, chunks = text_to_vect.extraer_fragmentos(legacy)
-    text_to_vect.indexar_fragmentos(chunks, paths["db_path"])
+    pages = PDFIngestor(str(legacy)).extract_pages()
+    chunks = TextChunker().create_chunks(pages, source_file=str(legacy))
+    text_to_vect.index_chunks(chunks, paths["db_path"])
     before = stored_rows(paths["db_path"], str(legacy))
     assert len(before) == 2
     assert all("file_id" not in metadata for _, metadata, _ in before.values())
@@ -219,3 +223,49 @@ def test_replaces_legacy_chunks_identified_by_source_file(documents):
     assert result["file_id"] == legacy.name
     assert len(after) == 1
     assert before.keys().isdisjoint(after.keys())
+
+
+def test_uploaded_generic_pdf_can_be_replaced_and_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(text_to_vect, "get_embedding_model", TestEmbeddings)
+
+    def pdf_bytes(text):
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((60, 80), text)
+            return pdf.tobytes()
+
+    uploads = []
+    for name, content in (
+        ("manual.pdf", pdf_bytes("Temperatura anterior")),
+        ("invalido.pdf", b""),
+        ("manual.pdf", pdf_bytes("Otro documento")),
+    ):
+        upload = BytesIO(content)
+        upload.name = name
+        uploads.append(upload)
+
+    root = tmp_path / "raw"
+    db = tmp_path / "chroma"
+    selected, invalid, other = process_files(uploads, db, raw_dir=root)
+    assert selected["estado"] == other["estado"] == "indexado"
+    assert invalid["estado"] == "error"
+    assert selected["nombre"] != other["nombre"]
+    assert set(root.iterdir()) == {Path(selected["ruta"]), Path(other["ruta"])}
+    other_rows = stored_rows(db, other["ruta"])
+
+    replacement = tmp_path / "edicion.pdf"
+    replacement.write_bytes(pdf_bytes("Temperatura nueva"))
+    updated = replace_document(selected["file_id"], replacement, storage_dir=root, db_path=db)
+
+    assert updated["source_file"] == selected["ruta"]
+    rows = stored_rows(db, updated["source_file"])
+    assert len(rows) == 1
+    text, metadata, _ = next(iter(rows.values()))
+    assert "Temperatura nueva" in text
+    assert metadata["citation"] == "manual.pdf, pág. 1"
+    assert metadata["doc_id"] == selected["ruta"]
+    assert metadata["file_id"] == selected["file_id"]
+
+    deleted = delete_document(selected["file_id"], storage_dir=root, db_path=db)
+    assert deleted["deleted_file"] and deleted["deleted_chunks"] == 1
+    assert stored_rows(db, selected["ruta"]) == {}
+    assert stored_rows(db, other["ruta"]) == other_rows
