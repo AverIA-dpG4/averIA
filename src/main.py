@@ -69,6 +69,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from src.indexing import abrir_indice
 from src.schemas import HealthResponse, QueryRequest, QueryResponse
+from src.api_usuarios import router as router_usuarios
 
 def load_environment(root: Path):
     load_dotenv(root / '.env', override=False)
@@ -106,7 +107,7 @@ def generate_answer(question, chunks, history=None, session_id=None):
 
 def create_app(data_dir=None, embedding_model=None, generator=None):
     app = FastAPI(title='AverIA')
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1', 'testserver'])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1', 'testserver', '10.0.2.2'])
 
     @app.middleware('http')
     async def check_origin(request: Request, call_next):
@@ -119,6 +120,7 @@ def create_app(data_dir=None, embedding_model=None, generator=None):
     path.mkdir(parents=True, exist_ok=True)
     collection = abrir_indice(path, crear=True)
     app.state.collection = collection
+    app.include_router(router_usuarios)  # registro, login y sesiones (src/api_usuarios.py)
 
     @app.get('/')
     def home():
