@@ -40,20 +40,11 @@ deleted = delete_document(added["file_id"])
 print(deleted["deleted_file"], deleted["deleted_chunks"])
 ```
 
-Las altas desde una ruta guardan cada PDF en un directorio único dentro de `data/app/documents`, configurable con `storage_dir`. Para subidas desde la interfaz, `add_document` acepta un objeto con `name` y `getvalue()` y guarda el PDF en `data/raw` por defecto. Si el nombre ya existe, añade un sufijo. La subida devuelve el nombre, la ruta, el número de chunks y el estado, además del `file_id`. `process_files(archivos)` registra el resultado o error de cada subida.
+`add_document()` acepta una ruta o un archivo de la interfaz con `name` y `getvalue()`. Guarda el PDF en `data/app/documents` y usa el índice persistente de Chroma. Si usas un `storage_dir` o `db_path` personalizado, pásalo también al sustituir o borrar. `process_files(archivos)` devuelve el resultado o el error de cada PDF.
 
-```python
-from src.file_manager import RAW_DIR, add_document, replace_document
+Cada PDF puede contener uno o más documentos HTM240. El gestor rechaza el PDF completo si el nombre ya existe, algún documento incumple el formato de su tipo o aparece un boletín. El PDF completo del corpus es la única referencia de formato. Si un código ya existe, su nueva versión debe ser estrictamente superior a la que ya existe, contando la del original. Los documentos existentes sin una versión comparable no se pueden actualizar hasta que se defina una.
 
-uploaded = add_document(archivo_subido)
-replace_document(uploaded["file_id"], "manual_actualizado.pdf", storage_dir=RAW_DIR)
-```
-
-Para sustituir o borrar una subida, pasa el directorio de las subidas como `storage_dir`. Si configuraste `raw_dir` al subir o `db_path` al indexar, usa esos mismos valores para las operaciones posteriores. El índice usa `data/processed/chroma_db` por defecto. Al sustituir un PDF, se mantienen su `file_id` y su ruta. Los chunks se actualizan por `source_file`, lo que permite operar también sobre PDFs ya indexados, usando su ruta relativa al directorio de almacenamiento como `file_id`.
-
-Los PDF con estructura HTM240 se fragmentan por secciones y los genéricos por páginas. Ambos requieren texto extraíble. La indexación conserva los chunks de otros PDFs.
-
-`replace_document()` lanza `FileNotFoundError` si falta el PDF. `delete_document()` elimina el PDF y sus chunks, incluso si uno de los dos ya falta. Las rutas absolutas, los recorridos con `..` y los enlaces que redirigen el destino se rechazan con `ValueError`. Si falla la sustitución o el borrado, el gestor intenta restaurar el índice y propaga el error.
+El PDF original está protegido. Ejecuta `indexar` con el PDF original para que sus fragmentos estén disponibles en la búsqueda. Sustituir un PDF añadido conserva su `file_id` y su ruta. Borrarlo retira solo los chunks de ese archivo. Para cada documento afectado queda vigente la mayor versión aún indexada. Si falla una escritura, el gestor intenta restaurar el índice y propaga el error.
 
 ## Fuentes y relaciones
 

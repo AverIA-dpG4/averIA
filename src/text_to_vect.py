@@ -4,7 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .config import BATCH_SIZE, DB_PATH, MODEL_NAME, PDF_PATH
-from .indexing import open_index, serialize_metadata
+from .indexing import get_document_rows, open_index, serialize_metadata, version_key
 
 
 @lru_cache(maxsize=1)
@@ -14,17 +14,28 @@ def get_embedding_model():
     return SentenceTransformer(MODEL_NAME)
 
 
-def extract_chunks(pdf_path=PDF_PATH, *, source_file=None):
+def extract_chunks(pdf_path=PDF_PATH, *, source_file=None, strict=False):
     """Extrae un PDF y usa su ruta definitiva en las citas si se está preparando una copia."""
     from .chunking import TextChunker
     from .ingest import PDFIngestor
 
     pdf_path = Path(pdf_path).expanduser().resolve(strict=True)
     source = pdf_path if source_file is None else Path(source_file)
-    pages = PDFIngestor(str(pdf_path)).extract_pages()
-    chunks = TextChunker().create_chunks(pages, source_file=str(source))
-    if not chunks:
-        chunks = create_generic_chunks(pages, source)
+    pages = PDFIngestor(str(pdf_path), preserve_headers=strict).extract_pages()
+    chunker = TextChunker()
+    if strict:
+        from .document_validation import validate_documents
+
+        docs = validate_documents(chunker, pages)
+        chunks = chunker.emit_documents(docs, str(source))
+        emitted = {chunk["metadata"]["doc_id"] for chunk in chunks}
+        for doc in docs:
+            if doc.doc_id not in emitted:
+                raise ValueError(f"{doc.doc_id}: no se pudieron generar fragmentos.")
+    else:
+        chunks = chunker.create_chunks(pages, source_file=str(source))
+        if not chunks:
+            chunks = create_generic_chunks(pages, source)
     if not chunks:
         raise ValueError(f"No se pudo extraer texto de {pdf_path}.")
     file_id = sha256(str(source).encode()).hexdigest()[:16]
@@ -89,11 +100,24 @@ def index_chunks(chunks, db_path=DB_PATH, *, progress=False):
     anteriores = set()
     for source in {chunk["metadata"]["source_file"] for chunk in chunks}:
         anteriores.update(collection.get(where={"source_file": source}, include=[])["ids"])
+    metadatas = [serialize_metadata(chunk["metadata"]) for chunk in chunks]
+    original = PDF_PATH.resolve()
+    original_rows = [meta for meta in metadatas if meta["source_file"] == str(original)]
+    if original_rows:
+        codes = {meta["doc_id"] for meta in original_rows}
+        latest_uploads = {}
+        for meta in get_document_rows(collection, codes).values():
+            if not Path(meta["source_file"]).is_relative_to(original.parent) and meta["status"] == "current":
+                code = meta["doc_id"]
+                latest_uploads[code] = max(latest_uploads.get(code, ()), version_key(meta.get("doc_version")))
+        for meta in original_rows:
+            if latest_uploads.get(meta["doc_id"], ()) > version_key(meta.get("doc_version")):
+                meta["status"] = "replaced"
     collection.upsert(
         ids=ids,
         documents=[chunk["text"] for chunk in chunks],
         embeddings=embeddings,
-        metadatas=[serialize_metadata(chunk["metadata"]) for chunk in chunks],
+        metadatas=metadatas,
     )
     obsoletos = anteriores.difference(ids)
     if obsoletos:

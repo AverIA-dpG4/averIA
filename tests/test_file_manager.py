@@ -2,22 +2,30 @@ from io import BytesIO
 from pathlib import Path
 
 import numpy as np
-import pymupdf
 import pytest
 
-from src import text_to_vect
+from src import document_validation, file_manager, text_to_vect
 from src.file_manager import add_document, delete_document, process_files, replace_document
 from src.chunking import TextChunker
 from src.indexing import open_index
 from src.ingest import PDFIngestor
 
 
-OLD_CONTENT = (
-    "## HTM240-MAN-001 — Manual\n### 1 Temperatura\nTemperatura anterior.\n"
-    "## HTM240-MAN-002 — Apuntes\n### 1 Presión\nApuntes anteriores."
-)
-NEW_CONTENT = "## HTM240-MAN-001 — Manual\n### 1 Temperatura\nTemperatura nueva."
+def manual(code, version, body):
+    return (
+        f"## {code} — Manual\n"
+        f"**Documento:** {code} | **Versión:** {version}\n"
+        f"### 1 Temperatura\n{body}"
+    )
 
+
+BASE_CONTENT = manual("HTM240-MAN-001", "2.0", "Temperatura del corpus.")
+OLD_CONTENT = (
+    manual("HTM240-MAN-001", "2.1", "Temperatura anterior.") + "\n"
+    + manual("HTM240-MAN-002", "1.0", "Apuntes anteriores.")
+)
+NEW_CONTENT = manual("HTM240-MAN-001", "2.2", "Temperatura nueva.")
+OTHER_CONTENT = manual("HTM240-MAN-004", "1.0", "Contenido independiente.")
 
 class TestEmbeddings:
     def encode(self, texts, **kwargs):
@@ -31,6 +39,13 @@ def documents(tmp_path, monkeypatch):
 
     monkeypatch.setattr(PDFIngestor, "extract_pages", extract_pages)
     monkeypatch.setattr(text_to_vect, "get_embedding_model", TestEmbeddings)
+    base = tmp_path / "original" / "corpus.pdf"
+    base.parent.mkdir()
+    base.write_text(BASE_CONTENT)
+    monkeypatch.setattr(file_manager, "PDF_PATH", base)
+    monkeypatch.setattr(text_to_vect, "PDF_PATH", base)
+    refs = TextChunker().read_documents([{"page_number": 1, "text": BASE_CONTENT}])
+    monkeypatch.setattr(document_validation, "reference_documents", lambda: {doc.doc_id: doc for doc in refs})
     old = tmp_path / "manual.pdf"
     old.write_text(OLD_CONTENT)
     new = tmp_path / "edicion-nueva.pdf"
@@ -56,10 +71,13 @@ def stored_rows(db_path, source_file):
 def test_replaces_only_selected_pdf_with_fewer_chunks(documents):
     old, new, paths = documents
     selected = add_document(old, **paths)
-    other = add_document(old, **paths)
+    other_pdf = old.with_name("otro.pdf")
+    other_pdf.write_text(OTHER_CONTENT)
+    other = add_document(other_pdf, **paths)
     before = stored_rows(paths["db_path"], selected["source_file"])
     other_rows = stored_rows(paths["db_path"], other["source_file"])
-    assert Path(selected["source_file"]).name == Path(other["source_file"]).name
+    with pytest.raises(ValueError, match="Ya existe un PDF"):
+        add_document(old, **paths)
     assert before.keys().isdisjoint(other_rows.keys())
     assert {row[1]["doc_id"] for row in before.values()} == {
         "HTM240-MAN-001", "HTM240-MAN-002",
@@ -78,7 +96,7 @@ def test_replaces_only_selected_pdf_with_fewer_chunks(documents):
     assert metadata["source_file"] == selected["source_file"]
     assert metadata["doc_id"] == "HTM240-MAN-001"
     assert stored_rows(paths["db_path"], other["source_file"]) == other_rows
-    assert Path(other["source_file"]).read_text() == OLD_CONTENT
+    assert Path(other["source_file"]).read_text() == OTHER_CONTENT
 
 
 @pytest.mark.parametrize("failure", ["extract", "embedding", "index", "file"])
@@ -118,7 +136,9 @@ def test_failed_replacement_preserves_pdf_and_rows(documents, monkeypatch, failu
 def test_deletes_only_selected_pdf_and_all_its_chunks(documents):
     old, _, paths = documents
     selected = add_document(old, **paths)
-    other = add_document(old, **paths)
+    other_pdf = old.with_name("otro.pdf")
+    other_pdf.write_text(OTHER_CONTENT)
+    other = add_document(other_pdf, **paths)
     other_rows = stored_rows(paths["db_path"], other["source_file"])
 
     by_code = delete_document("HTM240-MAN-001", **paths)
@@ -225,47 +245,53 @@ def test_replaces_legacy_chunks_identified_by_source_file(documents):
     assert before.keys().isdisjoint(after.keys())
 
 
-def test_uploaded_generic_pdf_can_be_replaced_and_deleted(tmp_path, monkeypatch):
-    monkeypatch.setattr(text_to_vect, "get_embedding_model", TestEmbeddings)
+def test_upload_batch_rejects_whole_pdf_with_unsupported_document(documents):
+    old, _, paths = documents
+    def upload(name, content):
+        file = BytesIO(content.encode())
+        file.name = name
+        return file
 
-    def pdf_bytes(text):
-        with pymupdf.open() as pdf:
-            pdf.new_page().insert_text((60, 80), text)
-            return pdf.tobytes()
+    combined = OLD_CONTENT + "\n## HTM240-BOL-040 — Boletín\n### Contenido\nUn aviso."
+    malformed = OLD_CONTENT + "\n" + OTHER_CONTENT.replace("### 1 Temperatura", "### Otro apartado")
+    results = process_files([
+        upload("con-boletin.pdf", combined),
+        upload("seccion-incorrecta.pdf", malformed),
+        upload("generico.pdf", "Documento cualquiera."),
+        upload("manual.pdf", old.read_text()),
+        upload("MANUAL.pdf", OTHER_CONTENT),
+        upload("version-igual.pdf", BASE_CONTENT),
+    ], **paths)
+    assert [r["estado"] for r in results] == ["error", "error", "error", "indexado", "error", "error"]
+    assert "BOL-040" in results[0]["motivo"]
+    assert "MAN-004" in results[1]["motivo"]
+    assert "Ya existe un PDF" in results[4]["motivo"]
+    assert "debe ser superior" in results[5]["motivo"]
+    assert list(paths["storage_dir"].rglob("*.pdf")) == [Path(results[3]["ruta"])]
 
-    uploads = []
-    for name, content in (
-        ("manual.pdf", pdf_bytes("Temperatura anterior")),
-        ("invalido.pdf", b""),
-        ("manual.pdf", pdf_bytes("Otro documento")),
-    ):
-        upload = BytesIO(content)
-        upload.name = name
-        uploads.append(upload)
 
-    root = tmp_path / "raw"
-    db = tmp_path / "chroma"
-    selected, invalid, other = process_files(uploads, db, raw_dir=root)
-    assert selected["estado"] == other["estado"] == "indexado"
-    assert invalid["estado"] == "error"
-    assert selected["nombre"] != other["nombre"]
-    assert set(root.iterdir()) == {Path(selected["ruta"]), Path(other["ruta"])}
-    other_rows = stored_rows(db, other["ruta"])
+def test_deletion_restores_highest_remaining_version(documents):
+    old, new, paths = documents
+    base = file_manager.PDF_PATH
+    _, chunks = text_to_vect.extract_chunks(base)
+    text_to_vect.index_chunks(chunks, paths["db_path"])
+    prior = add_document(old, **paths)
+    latest = add_document(new, **paths)
 
-    replacement = tmp_path / "edicion.pdf"
-    replacement.write_bytes(pdf_bytes("Temperatura nueva"))
-    updated = replace_document(selected["file_id"], replacement, storage_dir=root, db_path=db)
+    def current():
+        rows = open_index(paths["db_path"]).get(
+            where={"$and": [{"doc_id": "HTM240-MAN-001"}, {"status": "current"}]},
+            include=["metadatas"],
+        )
+        return {row["doc_version"] for row in rows["metadatas"]}
 
-    assert updated["source_file"] == selected["ruta"]
-    rows = stored_rows(db, updated["source_file"])
-    assert len(rows) == 1
-    text, metadata, _ = next(iter(rows.values()))
-    assert "Temperatura nueva" in text
-    assert metadata["citation"] == "manual.pdf, pág. 1"
-    assert metadata["doc_id"] == selected["ruta"]
-    assert metadata["file_id"] == selected["file_id"]
-
-    deleted = delete_document(selected["file_id"], storage_dir=root, db_path=db)
-    assert deleted["deleted_file"] and deleted["deleted_chunks"] == 1
-    assert stored_rows(db, selected["ruta"]) == {}
-    assert stored_rows(db, other["ruta"]) == other_rows
+    assert current() == {"2.2"}
+    text_to_vect.index_chunks(chunks, paths["db_path"])
+    assert current() == {"2.2"}
+    delete_document(latest["file_id"], **paths)
+    assert current() == {"2.1"}
+    delete_document(prior["file_id"], **paths)
+    assert current() == {"2.0"}
+    with pytest.raises(ValueError, match="corpus original"):
+        delete_document(base.name, storage_dir=base.parent, db_path=paths["db_path"])
+    assert base.read_text() == BASE_CONTENT

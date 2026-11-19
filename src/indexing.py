@@ -1,5 +1,6 @@
 """Persistencia y formato de los metadatos del índice documental."""
 import json
+import re
 
 from .chunk_utils import ALL_VERSIONS
 from .config import COLLECTION_NAME
@@ -39,3 +40,16 @@ def deserialize_metadata(metadata):
         key: json.loads(value) if key in LIST_FIELDS and isinstance(value, str) else value
         for key, value in metadata.items()
     }
+
+
+def version_key(version):
+    if version and re.fullmatch(r"\d+\.\d+", version):
+        return tuple(map(int, version.split(".")))
+    return ()
+
+
+def get_document_rows(collection, doc_ids):
+    if collection is None or not doc_ids:
+        return {}
+    rows = collection.get(where={"doc_id": {"$in": sorted(doc_ids)}}, include=["metadatas"])
+    return dict(zip(rows["ids"], rows["metadatas"]))
