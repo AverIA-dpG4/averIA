@@ -27,6 +27,18 @@ También puedes construir el índice una vez y reutilizarlo en consultas posteri
 
 Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
 
+Para añadir un PDF subido desde la interfaz (un objeto con `name` y `getvalue()`):
+
+```python
+from src.file_manager import add_document
+
+resultado = add_document(archivo_subido)
+```
+
+`add_document` guarda el PDF en `data/raw`, crea sus chunks y embeddings y los añade a Chroma sin borrar otros PDF. Devuelve el nombre, la ruta, el número de chunks y el estado. Si el nombre ya existe, guarda el nuevo archivo con un sufijo. Los PDF sin estructura HTM240 se fragmentan por páginas; necesitan texto extraíble, ya que no se incorpora OCR. `process_files(archivos)` permite añadir varios y devuelve el resultado o error de cada uno.
+
+La indexación actualiza únicamente los chunks de los PDF recibidos. Los identificadores de los chunks generados incluyen un identificador del archivo para evitar colisiones entre PDF.
+
 ## Fuentes y relaciones
 
 La búsqueda combina TF-IDF y similitud vectorial. Prioriza los identificadores de la pregunta y, si hay espacio entre los resultados, incorpora destinos de referencias y boletines relacionados. Si el apartado citado no figura en el índice, devuelve un pasaje del documento y lo indica. Cada pasaje incluye una cita, su página o intervalo y un enlace `file://…#page=N` al PDF original. El enlace se usa en el equipo donde está el PDF, con un visor que admita el ancla de página. Puedes fijar la versión del vehículo con `--version` y consultar documentos obsoletos con `--incluir-sustituidos`.

@@ -4,8 +4,8 @@ from pathlib import Path
 
 from .chunk_utils import ALL_VERSIONS, extract_refs
 from .config import DB_PATH
-from .indexing import abrir_indice, leer_metadata
-from .text_to_vect import modelo_embeddings
+from .indexing import open_index, deserialize_metadata
+from .text_to_vect import get_embedding_model
 
 ENTITY_TYPES = {"component", "dtc", "indicator", "case"}
 SPECIFIC_CATALOGS = {"CAT", "DIA", "DTC", "ADV"}
@@ -125,7 +125,7 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
     if version is not None and version not in ALL_VERSIONS:
         raise ValueError(f"Versión de vehículo desconocida: {version}")
 
-    collection = abrir_indice(db_path)
+    collection = open_index(db_path)
     filtros = []
     if not incluir_sustituidos:
         filtros.append({"status": "current"})
@@ -144,7 +144,7 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
     similitudes = cosine_similarity(vectorizer.transform([pregunta]), matriz)[0]
     lexical = [ids[i] for i in similitudes.argsort()[::-1][:candidatos] if similitudes[i] > 0]
 
-    embedding = modelo_embeddings().encode(
+    embedding = get_embedding_model().encode(
         pregunta, convert_to_numpy=True, normalize_embeddings=True,
     ).tolist()
     semantic = collection.query(
@@ -157,7 +157,7 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
             scores[chunk_id] += 1 / (k_fusion + rank)
 
     fragmentos = {
-        chunk_id: {"chunk_id": chunk_id, "text": text, "metadata": leer_metadata(metadata),
+        chunk_id: {"chunk_id": chunk_id, "text": text, "metadata": deserialize_metadata(metadata),
                    "rrf_score": scores.get(chunk_id)}
         for chunk_id, text, metadata in zip(ids, documents, data["metadatas"])
     }

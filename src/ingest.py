@@ -2,6 +2,7 @@ import re
 from typing import Any, Dict, List
 
 import pymupdf4llm
+import pymupdf
 
 
 class PDFIngestor:
@@ -59,6 +60,11 @@ class PDFIngestor:
 
         for page_num, page in enumerate(pages, start=1):
             cleaned_text = self._clean_page(page["text"])
+            if not cleaned_text:
+                # La detección de cabeceras/pies puede descartar todo el texto
+                # en páginas cortas de PDF ajenos al corpus.
+                with pymupdf.open(self.pdf_path) as document:
+                    cleaned_text = self._clean_page(document[page_num - 1].get_text())
 
             if cleaned_text:
                 extracted_pages.append({
