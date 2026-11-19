@@ -25,18 +25,22 @@ def extraer_fragmentos(pdf_path=PDF_PATH):
     return pages, chunks
 
 
+def embed_chunks(chunks, *, show_progress=False):
+    return modelo_embeddings().encode(
+        [chunk["embedding_text"] for chunk in chunks],
+        batch_size=BATCH_SIZE,
+        convert_to_numpy=True,
+        normalize_embeddings=True,
+        show_progress_bar=show_progress,
+    ).tolist()
+
+
 def indexar_fragmentos(chunks, db_path=DB_PATH, *, progreso=False):
     ids = [chunk["chunk_id"] for chunk in chunks]
     if not ids or len(ids) != len(set(ids)):
         raise ValueError("El índice necesita fragmentos con identificadores únicos.")
 
-    embeddings = modelo_embeddings().encode(
-        [chunk["embedding_text"] for chunk in chunks],
-        batch_size=BATCH_SIZE,
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=progreso,
-    ).tolist()
+    embeddings = embed_chunks(chunks, show_progress=progreso)
     collection = abrir_indice(db_path, crear=True)
     anteriores = set(collection.get(include=[])["ids"])
     collection.upsert(

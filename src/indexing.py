@@ -7,6 +7,10 @@ from .config import COLLECTION_NAME
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
 
 
+class IndexNotFoundError(ValueError):
+    pass
+
+
 def abrir_indice(db_path, *, crear=False):
     import chromadb
 
@@ -16,7 +20,7 @@ def abrir_indice(db_path, *, crear=False):
             name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}, embedding_function=None,
         )
     if not any(collection.name == COLLECTION_NAME for collection in client.list_collections()):
-        raise ValueError("No existe el índice documental. Ejecuta primero `indexar`.")
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")
     return client.get_collection(name=COLLECTION_NAME, embedding_function=None)
 
 

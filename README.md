@@ -27,6 +27,27 @@ También puedes construir el índice una vez y reutilizarlo en consultas posteri
 
 Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
 
+## Gestión de PDFs individuales
+
+```python
+from src.gestor_archivos import add_document, delete_document, replace_document
+
+added = add_document("manual.pdf")
+updated = replace_document(added["file_id"], "manual_actualizado.pdf")
+print(updated["source_file"], updated["chunk_count"])
+
+deleted = delete_document(added["file_id"])
+print(deleted["deleted_file"], deleted["deleted_chunks"])
+```
+
+Las tres funciones aceptan `storage_dir` (por defecto, `data/app/documents`) y `db_path` (por defecto, `data/processed/chroma_db`). Si usas un índice con PDFs añadidos individualmente, recuerda que `indexar` reconstruye la colección del corpus. Puedes usar otro `db_path` para mantener ambas colecciones en bases separadas.
+
+El índice del corpus guarda `source_file` como ruta absoluta y deriva los IDs de sus chunks de los códigos internos. En el gestor, `file_id` es la ruta relativa del PDF dentro de `storage_dir`. Las altas asignan un directorio único por PDF, por lo que dos archivos pueden tener el mismo nombre y contener los mismos `doc_id`. Al sustituir un PDF se mantienen su `file_id` y su `source_file`, incluido el nombre original. Los chunks nuevos reciben IDs de una revisión nueva. El gestor localiza los chunks anteriores por `source_file`, lo que también permite operar sobre PDFs ya indexados por ruta absoluta dentro de `storage_dir`.
+
+`replace_document()` lanza `FileNotFoundError` si falta el PDF. `delete_document()` elimina lo que quede del PDF o de sus chunks y, si ya faltan ambos, devuelve `deleted_file=False` y `deleted_chunks=0`. Las rutas absolutas, los recorridos con `..` y los enlaces que redirigen el destino se rechazan con `ValueError`.
+
+El gestor prepara el PDF y sus embeddings antes de escribir. Aplica los cambios en Chroma antes de sustituir o borrar el archivo. Si una escritura falla, intenta restaurar las filas anteriores y propaga el error. Si también falla esa restauración, el error indica que el índice puede haber quedado incompleto. Las operaciones del gestor se serializan dentro de un proceso. Un cierre abrupto del proceso entre la escritura en Chroma y la operación sobre el PDF puede requerir recuperar el índice.
+
 ## Fuentes y relaciones
 
 La búsqueda combina TF-IDF y similitud vectorial. Prioriza los identificadores de la pregunta y, si hay espacio entre los resultados, incorpora destinos de referencias y boletines relacionados. Si el apartado citado no figura en el índice, devuelve un pasaje del documento y lo indica. Cada pasaje incluye una cita, su página o intervalo y un enlace `file://…#page=N` al PDF original. El enlace se usa en el equipo donde está el PDF, con un visor que admita el ancla de página. Puedes fijar la versión del vehículo con `--version` y consultar documentos obsoletos con `--incluir-sustituidos`.
