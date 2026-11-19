@@ -1,28 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+
 import 'baseDatos.dart';
 
-import 'dart:io';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
-void main() async {
-  final stopwatch = Stopwatch()..start();
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  if (Platform.isLinux || Platform.isWindows) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
-  }
-
-  await BaseDatosHelper().inicializarDb();
   runApp(const AveriaApp());
-  stopwatch.stop();
-  debugPrint('[BENCHMARK] Inicialización App + BD: ${stopwatch.elapsedMilliseconds} ms');
 }
 
+// Datos de la sesión abierta (los devuelve el servidor al iniciar sesión)
 class Sesion {
   static int idActual = 0;
   static String nombreActual = "Mecánico";
+  static String emailActual = "";
+  static String? token;
+
+  static void cerrar() {
+    idActual = 0;
+    nombreActual = "Mecánico";
+    emailActual = "";
+    token = null;
+  }
 }
 
 class AveriaApp extends StatefulWidget {
@@ -33,8 +31,8 @@ class AveriaApp extends StatefulWidget {
 }
 
 class _AveriaAppState extends State<AveriaApp> {
-  ThemeMode _themeMode = ThemeMode.light;
-  Color _seedColor = const Color(0xFF005BB5);
+  ThemeMode _themeMode = ThemeMode.dark;
+  Color _seedColor = Colors.blue;
 
   void cambiarTema(bool isDark) {
     setState(() {
@@ -52,22 +50,15 @@ class _AveriaAppState extends State<AveriaApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AverIA',
-      debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _seedColor,
-          primary: _seedColor,
-          brightness: Brightness.light,
-        ),
+        colorSchemeSeed: _seedColor,
+        brightness: Brightness.light,
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _seedColor,
-          primary: _seedColor,
-          brightness: Brightness.dark,
-        ),
+        colorSchemeSeed: _seedColor,
+        brightness: Brightness.dark,
         useMaterial3: true,
       ),
       initialRoute: '/',
@@ -84,6 +75,10 @@ class _AveriaAppState extends State<AveriaApp> {
   }
 }
 
+// ==========================================
+// WIDGETS REUTILIZABLES
+// ==========================================
+
 class FondoDegradado extends StatelessWidget {
   final Widget child;
   const FondoDegradado({super.key, required this.child});
@@ -91,10 +86,9 @@ class FondoDegradado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
     final colores = isDark
-        ? [const Color(0xFF0A2463), primary.withValues(alpha: 0.35)]
-        : [Colors.white, primary.withValues(alpha: 0.08)];
+        ? [Colors.black, Colors.blue.shade900]
+        : [Colors.blue.shade100, Colors.blue.shade300];
 
     return Container(
       decoration: BoxDecoration(
@@ -117,11 +111,6 @@ class BotonDegradado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    final secundario = HSLColor.fromColor(primary)
-        .withLightness((HSLColor.fromColor(primary).lightness + 0.12).clamp(0.0, 1.0))
-        .toColor();
-
     return Container(
       width: 300,
       height: 50,
@@ -130,7 +119,7 @@ class BotonDegradado extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [primary, secundario],
+          colors: [Colors.blue.shade400, Colors.purple.shade500],
         ),
       ),
       child: Material(
@@ -158,46 +147,43 @@ class CampoTextoCustom extends StatelessWidget {
   final String label;
   final bool isPassword;
   final TextEditingController controller;
+  final TextInputType? teclado;
 
   const CampoTextoCustom({
     super.key,
     required this.label,
     this.isPassword = false,
     required this.controller,
+    this.teclado,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
-
     return SizedBox(
       width: 300,
       child: TextField(
         controller: controller,
         obscureText: isPassword,
+        keyboardType: teclado,
         decoration: InputDecoration(
           labelText: label,
           filled: true,
-          fillColor: isDark ? Colors.blueGrey.shade900 : Colors.white,
-          enabledBorder: OutlineInputBorder(
+          fillColor: Theme.of(context).brightness == Brightness.dark
+              ? Colors.blueGrey.shade900
+              : Colors.white,
+          border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(15),
-            borderSide: BorderSide(
-              color: isDark ? Colors.transparent : primary.withValues(alpha: 0.3),
-            ),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(15),
-            borderSide: BorderSide(
-              color: primary,
-              width: 2,
-            ),
+            borderSide: BorderSide.none,
           ),
         ),
       ),
     );
   }
 }
+
+// ==========================================
+// PANTALLAS (Vistas)
+// ==========================================
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -207,46 +193,48 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _usuarioController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _cargando = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _aviso(String texto) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+  }
 
   void _procesarLogin() async {
-    final usuario = _usuarioController.text;
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (usuario.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Introduce usuario y contraseña")),
-      );
+    if (email.isEmpty || password.isEmpty) {
+      _aviso("Introduce email y contraseña");
       return;
     }
 
-    final stopwatch = Stopwatch()..start();
-    final datosUsuario = await BaseDatosHelper().verificarCredenciales(usuario, password);
-
-    if (datosUsuario != null) {
-      Sesion.idActual = datosUsuario['id'];
-      Sesion.nombreActual = datosUsuario['nombre'];
-      await BaseDatosHelper().registrarIntentoLogin(usuario, "EXITO");
-      stopwatch.stop();
-      debugPrint('[BENCHMARK] Login EXITO (SQLite): ${stopwatch.elapsedMilliseconds} ms');
+    setState(() => _cargando = true);
+    try {
+      final datos = await BaseDatos.iniciarSesion(email, password);
+      final usuario = datos['usuario'] as Map<String, dynamic>;
+      Sesion.token = datos['token'] as String;
+      Sesion.idActual = usuario['id'] as int;
+      Sesion.nombreActual = usuario['nombre'] as String;
+      Sesion.emailActual = usuario['email'] as String;
       if (mounted) Navigator.pushReplacementNamed(context, '/chat');
-    } else {
-      await BaseDatosHelper().registrarIntentoLogin(usuario, "FALLO_CONTRASENA");
-      stopwatch.stop();
-      debugPrint('[BENCHMARK] Login FALLO (SQLite): ${stopwatch.elapsedMilliseconds} ms');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Usuario o contraseña incorrectos")),
-        );
-      }
+    } on ErrorServidor catch (e) {
+      if (mounted) _aviso(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _cargando = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-
     return Scaffold(
       body: FondoDegradado(
         child: Center(
@@ -254,14 +242,25 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.engineering, size: 80, color: primary),
+                Icon(Icons.engineering, size: 80, color: Colors.blue.shade400),
                 const Text("AverIA", style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 20),
-                CampoTextoCustom(label: "Usuario", controller: _usuarioController),
+                CampoTextoCustom(
+                  label: "Email",
+                  controller: _emailController,
+                  teclado: TextInputType.emailAddress,
+                ),
                 const SizedBox(height: 10),
-                CampoTextoCustom(label: "Contraseña", isPassword: true, controller: _passwordController),
+                CampoTextoCustom(
+                  label: "Contraseña",
+                  isPassword: true,
+                  controller: _passwordController,
+                ),
                 const SizedBox(height: 20),
-                BotonDegradado(texto: "Iniciar Sesión", onPressed: _procesarLogin),
+                BotonDegradado(
+                  texto: _cargando ? "Entrando..." : "Iniciar Sesión",
+                  onPressed: _cargando ? () {} : _procesarLogin,
+                ),
                 TextButton(
                   onPressed: () => Navigator.pushNamed(context, '/registro'),
                   child: const Text("¿No tienes cuenta? Regístrate"),
@@ -283,47 +282,67 @@ class RegistroScreen extends StatefulWidget {
 }
 
 class _RegistroScreenState extends State<RegistroScreen> {
+  static const int minimoPassword = 5;
+  static final RegExp formatoEmail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   final _nombreController = TextEditingController();
-  final _usuarioController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passController = TextEditingController();
   final _repPassController = TextEditingController();
+  bool _cargando = false;
+
+  @override
+  void dispose() {
+    _nombreController.dispose();
+    _emailController.dispose();
+    _passController.dispose();
+    _repPassController.dispose();
+    super.dispose();
+  }
+
+  void _aviso(String texto) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+  }
 
   void _procesarRegistro() async {
-    final nombre = _nombreController.text;
-    final usuario = _usuarioController.text;
+    final nombre = _nombreController.text.trim();
+    final email = _emailController.text.trim();
     final password = _passController.text;
     final repPassword = _repPassController.text;
 
-    if (nombre.isEmpty || usuario.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Rellena todos los campos")));
+    if (nombre.isEmpty || email.isEmpty || password.isEmpty) {
+      _aviso("Rellena todos los campos");
+      return;
+    }
+    if (!formatoEmail.hasMatch(email)) {
+      _aviso("El email no es válido");
+      return;
+    }
+    if (password.length < minimoPassword) {
+      _aviso("La contraseña debe tener al menos $minimoPassword caracteres");
       return;
     }
     if (password != repPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Las contraseñas no coinciden")));
+      _aviso("Las contraseñas no coinciden");
       return;
     }
 
-    final stopwatch = Stopwatch()..start();
-    bool exito = await BaseDatosHelper().registrarUsuarioDb(nombre, usuario, password);
-    stopwatch.stop();
-    debugPrint('[BENCHMARK] Registro usuario (SQLite INSERT): ${stopwatch.elapsedMilliseconds} ms');
-
-    if (exito) {
+    setState(() => _cargando = true);
+    try {
+      await BaseDatos.registrar(nombre, email, password);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("¡Cuenta creada! Ya puedes iniciar sesión.")));
+        _aviso("¡Cuenta creada! Ya puedes iniciar sesión.");
         Navigator.pop(context);
       }
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("El nombre de usuario ya existe")));
-      }
+    } on ErrorServidor catch (e) {
+      if (mounted) _aviso(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _cargando = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-
     return Scaffold(
       body: FondoDegradado(
         child: Center(
@@ -332,18 +351,25 @@ class _RegistroScreenState extends State<RegistroScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const SizedBox(height: 30),
-                Icon(Icons.person_add, size: 80, color: primary),
+                Icon(Icons.person_add, size: 80, color: Colors.blue.shade400),
                 const Text("Crear Cuenta", style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 CampoTextoCustom(label: "Nombre completo", controller: _nombreController),
                 const SizedBox(height: 10),
-                CampoTextoCustom(label: "Usuario", controller: _usuarioController),
+                CampoTextoCustom(
+                  label: "Email",
+                  controller: _emailController,
+                  teclado: TextInputType.emailAddress,
+                ),
                 const SizedBox(height: 10),
                 CampoTextoCustom(label: "Contraseña", isPassword: true, controller: _passController),
                 const SizedBox(height: 10),
                 CampoTextoCustom(label: "Repetir Contraseña", isPassword: true, controller: _repPassController),
                 const SizedBox(height: 20),
-                BotonDegradado(texto: "Registrarse", onPressed: _procesarRegistro),
+                BotonDegradado(
+                  texto: _cargando ? "Creando cuenta..." : "Registrarse",
+                  onPressed: _cargando ? () {} : _procesarRegistro,
+                ),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text("Volver al Login"),
@@ -373,14 +399,13 @@ class ChatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
     final burbujaColor = isDark ? Colors.blueGrey.shade900 : Colors.white;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text("AverIA", style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
-        backgroundColor: isDark ? const Color(0xFF0A2463) : Colors.white,
+        backgroundColor: isDark ? Colors.black : Colors.blue.shade100,
         actions: [
           IconButton(
             icon: const Icon(Icons.settings),
@@ -391,16 +416,16 @@ class ChatScreen extends StatelessWidget {
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
-          children: [
-            const SizedBox(height: 50),
-            const Padding(
+          children: const [
+            SizedBox(height: 50),
+            Padding(
               padding: EdgeInsets.all(16.0),
               child: Text("Historial de Diagnósticos", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ),
-            const Divider(),
-            ListTile(leading: Icon(Icons.build, color: primary), title: const Text("Fallo Motor Audi A4")),
-            ListTile(leading: Icon(Icons.directions_car, color: primary), title: const Text("Transmisión BMW")),
-            ListTile(leading: Icon(Icons.warning, color: primary), title: const Text("Código OBD2 P0420")),
+            Divider(),
+            ListTile(leading: Icon(Icons.build), title: Text("Fallo Motor Audi A4")),
+            ListTile(leading: Icon(Icons.directions_car), title: Text("Transmisión BMW")),
+            ListTile(leading: Icon(Icons.warning), title: Text("Código OBD2 P0420")),
           ],
         ),
       ),
@@ -414,21 +439,22 @@ class ChatScreen extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.smart_toy, color: primary, size: 30),
+                      Icon(Icons.smart_toy, color: Colors.blue.shade400, size: 30),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.all(15),
                           decoration: BoxDecoration(
                             color: burbujaColor,
-                            border: isDark ? null : Border.all(color: primary.withValues(alpha: 0.25)),
                             borderRadius: const BorderRadius.only(
                               topLeft: Radius.circular(20),
                               topRight: Radius.circular(20),
                               bottomRight: Radius.circular(20),
                             ),
                           ),
-                          child: const Text("¡Hola! Soy tu asistente de taller. Sube una foto del manual, usa el micrófono o escribe un código de error."),
+                          child: const Text(
+                            "¡Hola! Soy tu asistente de taller. Sube una foto del manual, usa el micrófono o escribe un código de error.",
+                          ),
                         ),
                       ),
                     ],
@@ -440,9 +466,9 @@ class ChatScreen extends StatelessWidget {
               padding: const EdgeInsets.only(left: 5, top: 5, right: 5, bottom: 10),
               child: Row(
                 children: [
-                  IconButton(icon: Icon(Icons.attach_file, color: primary), onPressed: () => _subirDocumento(context)),
-                  IconButton(icon: Icon(Icons.camera_alt, color: primary), onPressed: () {}),
-                  IconButton(icon: Icon(Icons.mic, color: primary), onPressed: () {}),
+                  IconButton(icon: const Icon(Icons.attach_file), onPressed: () => _subirDocumento(context)),
+                  IconButton(icon: const Icon(Icons.camera_alt), onPressed: () {}),
+                  IconButton(icon: const Icon(Icons.mic), onPressed: () {}),
                   Expanded(
                     child: TextField(
                       decoration: InputDecoration(
@@ -450,22 +476,16 @@ class ChatScreen extends StatelessWidget {
                         filled: true,
                         fillColor: isDark ? Colors.blueGrey.shade900 : Colors.white,
                         contentPadding: const EdgeInsets.all(15),
-                        enabledBorder: OutlineInputBorder(
+                        border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide(
-                            color: isDark ? Colors.transparent : primary.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(30),
-                          borderSide: BorderSide(color: primary),
+                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 5),
                   CircleAvatar(
-                    backgroundColor: primary,
+                    backgroundColor: Colors.blue.shade500,
                     child: IconButton(
                       icon: const Icon(Icons.send, color: Colors.white),
                       onPressed: () {},
@@ -501,7 +521,6 @@ class AjustesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
 
     return Scaffold(
       appBar: AppBar(
@@ -513,37 +532,34 @@ class AjustesScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
-              leading: CircleAvatar(
-                radius: 30,
-                backgroundColor: primary.withValues(alpha: 0.15),
-                child: Icon(Icons.person, color: primary),
-              ),
+              leading: const CircleAvatar(radius: 30, child: Icon(Icons.person)),
               title: Text(Sesion.nombreActual, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text("ID: TALLER-${Sesion.idActual.toString().padLeft(3, '0')}"),
+              subtitle: Text("${Sesion.emailActual}\nID: TALLER-${Sesion.idActual.toString().padLeft(3, '0')}"),
             ),
             const Divider(height: 40, thickness: 1),
-            Text("Apariencia", style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
+            Text("Apariencia", style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
             SwitchListTile(
               title: const Text("Modo Oscuro"),
               value: isDark,
               onChanged: (val) => cambiarTema(val),
             ),
             const Divider(height: 40, thickness: 1),
-            Text("Color Principal", style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
+            Text("Color Principal", style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
             Wrap(
               children: [
-                _crearBotonColor(const Color(0xFF005BB5), "Azul ARSOFT"),
-                _crearBotonColor(const Color(0xFF0A2463), "Azul Marino"),
-                _crearBotonColor(const Color(0xFF00A8E8), "Cian Tech"),
-                _crearBotonColor(const Color(0xFF455A64), "Gris Acero"),
+                _crearBotonColor(Colors.blue, "Azul"),
+                _crearBotonColor(Colors.red, "Rojo"),
+                _crearBotonColor(Colors.green, "Verde"),
+                _crearBotonColor(Colors.orange, "Naranja"),
               ],
             ),
             const Divider(height: 40, thickness: 1),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Colors.red),
               onPressed: () {
-                Sesion.idActual = 0;
-                Sesion.nombreActual = "Mecánico";
+                final token = Sesion.token;
+                Sesion.cerrar();
+                if (token != null) BaseDatos.cerrarSesion(token);
                 Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
               },
               icon: const Icon(Icons.logout, color: Colors.white),
