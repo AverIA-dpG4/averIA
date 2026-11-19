@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+results/
+data/app/
+.DS_Store
+.env
+data/averia/
+data/processed/
+extracted.md
+chunks.json
