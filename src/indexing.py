@@ -1,5 +1,6 @@
 """Persistencia y formato de los metadatos del índice documental."""
 import json
+import re
 
 from .chunk_utils import ALL_VERSIONS
 from .config import COLLECTION_NAME
@@ -7,21 +8,25 @@ from .config import COLLECTION_NAME
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
 
 
-def abrir_indice(db_path, *, crear=False):
+class IndexNotFoundError(ValueError):
+    pass
+
+
+def open_index(db_path, *, create=False):
     import chromadb
     from chromadb.config import Settings
 
-    client = chromadb.PersistentClient(path=str(db_path), settings=Settings(anonymized_telemetry=False))
-    if crear:
+    client = chromadb.PersistentClient(path=str(db_path))
+    if create:
         return client.get_or_create_collection(
             name=COLLECTION_NAME, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None,
         )
     if not any(collection.name == COLLECTION_NAME for collection in client.list_collections()):
-        raise ValueError("No existe el índice documental. Ejecuta primero `indexar`.")
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")
     return client.get_collection(name=COLLECTION_NAME, embedding_function=None)
 
 
-def guardar_metadata(metadata):
+def serialize_metadata(metadata):
     return {
         **{f"aplica_{v}": v in metadata["applicable_versions"] for v in ALL_VERSIONS},
         **{
@@ -31,8 +36,21 @@ def guardar_metadata(metadata):
     }
 
 
-def leer_metadata(metadata):
+def deserialize_metadata(metadata):
     return {
         key: json.loads(value) if key in LIST_FIELDS and isinstance(value, str) else value
         for key, value in metadata.items()
     }
+
+
+def version_key(version):
+    if version and re.fullmatch(r"\d+\.\d+", version):
+        return tuple(map(int, version.split(".")))
+    return ()
+
+
+def get_document_rows(collection, doc_ids):
+    if collection is None or not doc_ids:
+        return {}
+    rows = collection.get(where={"doc_id": {"$in": sorted(doc_ids)}}, include=["metadatas"])
+    return dict(zip(rows["ids"], rows["metadatas"]))

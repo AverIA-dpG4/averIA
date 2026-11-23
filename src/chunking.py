@@ -14,9 +14,10 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 
 DOC_RE = re.compile(
     r"^(?:DOCUMENTO SUSTITUIDO\s*[—-]\s*)?" #prefijo opcional de los documentos sustituidos
-    r"(HTM240-([A-Z]+)-(\d{3}))" #id completo, tipo (PRC), número (001)
+    r"(HTM240-([A-Z]+)-(\d{3}))(?=\s|[—-]|$)" #id completo, tipo (PRC), número (001)
     r"\s*(?:[—-]\s*)?(.*)$" #resto del título
 )
+TERM_RE = re.compile(r"^\s*-\s+\*\*(.+?)\*\*\s*:\s*(.*)$")
 
 
 #quita los ** y espacios sobrantes que deja el markdown en los títulos.
@@ -56,6 +57,9 @@ class TextChunker:
 
 
     def create_chunks(self, pages, source_file):
+        return self.emit_documents(self.read_documents(pages), source_file)
+
+    def read_documents(self, pages):
         #aplanar las páginas en una lista de (línea, página)
         lines = [(ln.rstrip(), p["page_number"]) for p in pages for ln in p["text"].splitlines()]
 
@@ -64,7 +68,9 @@ class TextChunker:
         for d in docs:
             self._parse_doc_header(d)
         self._link_versions(docs)
+        return docs
 
+    def emit_documents(self, docs, source_file):
         #sacar las unidades y convertirlas en chunks
         chunks = []
         for d in docs:
@@ -134,12 +140,13 @@ class TextChunker:
 
         #guardar en el documento para usarlo al crear los chunks
         d.meta = m
+        d.fields = f
 
 
     def _units_dic(self, d: RawDoc):
         terms = []
         for text, page in d.lines:
-            m = re.match(r"^\s*-\s+\*\*(.+?)\*\*\s*:\s*(.*)$", text)
+            m = TERM_RE.match(text)
             if m:
                 terms.append((m.group(1).strip(), [(m.group(2).strip(), page)]))
             elif terms and text.strip():

@@ -31,8 +31,8 @@ def test_indexa_y_recupera_codigo_arbol_y_boletin(tmp_path, monkeypatch):
             return np.tile([1.0, 0.0], (len(textos), 1))
 
     modelo = ModeloDePrueba()
-    monkeypatch.setattr(text_to_vect, "modelo_embeddings", lambda: modelo)
-    monkeypatch.setattr(search, "modelo_embeddings", lambda: modelo)
+    monkeypatch.setattr(text_to_vect, "get_embedding_model", lambda: modelo)
+    monkeypatch.setattr(search, "get_embedding_model", lambda: modelo)
     pdf = tmp_path / "Manual de diagnóstico.pdf"
     paginas = [
         {"page_number": 4, "text": "## HTM240-DTC-001 — Códigos\n### Subsistema: Batería\n"
@@ -48,7 +48,7 @@ def test_indexa_y_recupera_codigo_arbol_y_boletin(tmp_path, monkeypatch):
     ]
     chunks = TextChunker().create_chunks(paginas, str(pdf))
     indice = tmp_path / "chroma"
-    assert text_to_vect.indexar_fragmentos(chunks, indice) == 4
+    assert text_to_vect.index_chunks(chunks, indice) == 4
 
     resultados = search.buscar_hibrido_sklearn("HTM-0142", db_path=indice, version="V2.0", top_k=3)
     assert [r["relacion"] for r in resultados] == [
@@ -65,6 +65,6 @@ def test_indexa_y_recupera_codigo_arbol_y_boletin(tmp_path, monkeypatch):
     assert {r["fuente"]["pagina"] for r in resultados} == {4, 8}
 
     # Una reindexación elimina los chunks que ya no están en el corpus.
-    text_to_vect.indexar_fragmentos(chunks[:2], indice)
+    text_to_vect.index_chunks(chunks[:2], indice)
     resultados = search.buscar_hibrido_sklearn("HTM-0142", db_path=indice, incluir_sustituidos=True)
     assert {r["fuente"]["pagina"] for r in resultados} == {4, 8}

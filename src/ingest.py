@@ -2,12 +2,14 @@ import re
 from typing import Any, Dict, List
 
 import pymupdf4llm
+import pymupdf
 
 
 class PDFIngestor:
 
-    def __init__(self, pdf_path: str):
+    def __init__(self, pdf_path: str, *, preserve_headers=False):
         self.pdf_path = pdf_path
+        self.preserve_headers = preserve_headers
 
 
     @staticmethod
@@ -50,20 +52,19 @@ class PDFIngestor:
     def extract_pages(self) -> List[Dict[str, Any]]:
         extracted_pages = []
 
-        pages = pymupdf4llm.to_markdown(
-            self.pdf_path,
-            page_chunks=True,
-            header=False,
-            footer=False
-        )
+        with pymupdf.open(self.pdf_path) as document:
+            if not document.is_pdf:
+                raise ValueError("El archivo no es un PDF.")
+            pages = pymupdf4llm.to_markdown(
+                document, page_chunks=True, header=self.preserve_headers, footer=False,
+            )
+            for page_num, page in enumerate(pages, start=1):
+                cleaned_text = self._clean_page(page["text"])
+                if not cleaned_text:
+                    # La detección de cabeceras/pies puede descartar páginas cortas.
+                    cleaned_text = self._clean_page(document[page_num - 1].get_text())
 
-        for page_num, page in enumerate(pages, start=1):
-            cleaned_text = self._clean_page(page["text"])
-
-            if cleaned_text:
-                extracted_pages.append({
-                    "page_number": page_num,
-                    "text": cleaned_text
-                })
+                if cleaned_text:
+                    extracted_pages.append({"page_number": page_num, "text": cleaned_text})
 
         return extracted_pages

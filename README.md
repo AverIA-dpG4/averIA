@@ -64,6 +64,25 @@ También puedes construir el índice una vez y reutilizarlo en consultas posteri
 
 Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
 
+## Gestión de PDFs individuales
+
+```python
+from src.file_manager import add_document, delete_document, replace_document
+
+added = add_document("manual.pdf")
+updated = replace_document(added["file_id"], "manual_actualizado.pdf")
+print(updated["source_file"], updated["chunk_count"])
+
+deleted = delete_document(added["file_id"])
+print(deleted["deleted_file"], deleted["deleted_chunks"])
+```
+
+`add_document()` acepta una ruta o un archivo de la interfaz con `name` y `getvalue()`. Guarda el PDF en `data/app/documents` y usa el índice persistente de Chroma. Si usas un `storage_dir` o `db_path` personalizado, pásalo también al sustituir o borrar. `process_files(archivos)` devuelve el resultado o el error de cada PDF.
+
+Cada PDF puede contener uno o más documentos HTM240. El gestor rechaza el PDF completo si el nombre ya existe, algún documento incumple el formato de su tipo o aparece un boletín. El PDF completo del corpus es la única referencia de formato. Si un código ya existe, su nueva versión debe ser estrictamente superior a la que ya existe, contando la del original. Los documentos existentes sin una versión comparable no se pueden actualizar hasta que se defina una.
+
+El PDF original está protegido. Ejecuta `indexar` con el PDF original para que sus fragmentos estén disponibles en la búsqueda. Sustituir un PDF añadido conserva su `file_id` y su ruta. Borrarlo retira solo los chunks de ese archivo. Para cada documento afectado queda vigente la mayor versión aún indexada. Si falla una escritura, el gestor intenta restaurar el índice y propaga el error.
+
 ## Fuentes y relaciones
 
 La búsqueda combina TF-IDF y similitud vectorial. Prioriza los identificadores de la pregunta y, si hay espacio entre los resultados, incorpora destinos de referencias y boletines relacionados. Si el apartado citado no figura en el índice, devuelve un pasaje del documento y lo indica. Cada pasaje incluye una cita, su página o intervalo y un enlace `file://…#page=N` al PDF original. El enlace se usa en el equipo donde está el PDF, con un visor que admita el ancla de página. Puedes fijar la versión del vehículo con `--version` y consultar documentos obsoletos con `--incluir-sustituidos`.
