@@ -14,11 +14,12 @@ class IndexNotFoundError(ValueError):
 
 def open_index(db_path, *, create=False):
     import chromadb
+    from chromadb.config import Settings
 
     client = chromadb.PersistentClient(path=str(db_path))
     if create:
         return client.get_or_create_collection(
-            name=COLLECTION_NAME, metadata={"hnsw:space": "cosine"}, embedding_function=None,
+            name=COLLECTION_NAME, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None,
         )
     if not any(collection.name == COLLECTION_NAME for collection in client.list_collections()):
         raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")

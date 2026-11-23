@@ -1,5 +1,3 @@
-from urllib.parse import unquote, urlsplit
-
 import numpy as np
 
 from src import search, text_to_vect
@@ -57,10 +55,7 @@ def test_indexa_y_recupera_codigo_arbol_y_boletin(tmp_path, monkeypatch):
         "referencia_en_pregunta", "boletin_relacionado", "referencia_documental",
     ]
     assert [r["fuente"]["pagina"] for r in resultados] == [4, 10, 8]
-    url = urlsplit(resultados[0]["fuente"]["url"])
-    assert url.scheme == "file"
-    assert unquote(url.path) == str(pdf)
-    assert url.fragment == "page=4"
+    assert resultados[0]["fuente"]["url"] == f"{pdf.as_uri()}#page=4"
 
     resultados = search.buscar_hibrido_sklearn("DIA-001 > 4.9", db_path=indice, top_k=1)
     assert resultados[0]["relacion"] == "referencia_documental_general"

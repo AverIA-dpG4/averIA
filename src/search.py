@@ -116,7 +116,8 @@ def _seleccionar(fragmentos, ranking, referencias, top_k):
 
 
 def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
-                           version=None, incluir_sustituidos=False):
+                           version=None, incluir_sustituidos=False, collection=None,
+                           model=None, max_distance=None):
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics.pairwise import cosine_similarity
 
@@ -146,10 +147,15 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
 
     embedding = get_embedding_model().encode(
         pregunta, convert_to_numpy=True, normalize_embeddings=True,
-    ).tolist()
-    semantic = collection.query(
-        query_embeddings=[embedding], where=where, n_results=candidatos, include=[],
-    )["ids"][0]
+    )
+    matches = collection.query(
+        query_embeddings=[list(map(float, embedding))], where=where, n_results=candidatos,
+        include=["distances"] if max_distance is not None else [],
+    )
+    semantic = matches["ids"][0]
+    if max_distance is not None:
+        semantic = [chunk_id for chunk_id, distance in zip(semantic, matches["distances"][0], strict=True)
+                    if distance <= max_distance]
 
     scores = defaultdict(float)
     for ranking in (semantic, lexical):
