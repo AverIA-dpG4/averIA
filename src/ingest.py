@@ -39,8 +39,12 @@ class PDFIngestor:
         text = text.replace("<br>", " ")
         lines = []
         for line in text.splitlines():
-            if re.match(r"^\**\s*DOCUMENTACI[OÓ]N SINT[EÉ]TICA", line.strip(), re.I):
-                continue                                    # aviso legal repetido
+            encabezado = re.sub(r"</?u>|^#{1,6}\s+|\*\*", "", line).strip()
+            if re.match(
+                r"^(?:ThermoDrive HTM-240\s*[—–-]\s*)?DOCUMENTACI[OÓ]N SINT[EÉ]TICA\b",
+                encabezado, re.I,
+            ):
+                continue  # Aviso que el extractor puede devolver como encabezado.
             line = self._fix_heading(line)
             line = re.sub(r"^(\s*)-\s+•\s+", r"\1- ", line)  # "- • **Escalado:**" -> "- **Escalado:**"
             lines.append(line.rstrip())
@@ -52,11 +56,18 @@ class PDFIngestor:
     def extract_pages(self) -> List[Dict[str, Any]]:
         extracted_pages = []
 
-        with pymupdf.open(self.pdf_path) as document:
+        try:
+            document = pymupdf.open(self.pdf_path)
+        except pymupdf.FileDataError:
+            raise ValueError("No se pudo leer el PDF. Comprueba que esté completo y se pueda abrir.") from None
+        with document:
             if not document.is_pdf:
                 raise ValueError("El archivo no es un PDF.")
+            if document.needs_pass:
+                raise ValueError("El PDF está protegido con contraseña.")
             pages = pymupdf4llm.to_markdown(
                 document, page_chunks=True, header=self.preserve_headers, footer=False,
+                use_ocr=False,
             )
             for page_num, page in enumerate(pages, start=1):
                 cleaned_text = self._clean_page(page["text"])
