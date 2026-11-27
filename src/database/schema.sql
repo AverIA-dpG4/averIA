@@ -1,96 +1,116 @@
--- Base de datos de la aplicación: usuarios, sesiones y conversaciones.
--- Fechas en texto ISO-8601 UTC. Requiere `PRAGMA foreign_keys = ON` en cada conexión.
+-- Application database for accounts, sessions, and conversations.
+-- Timestamps are stored as UTC text. Enable foreign keys on each connection.
 
-CREATE TABLE IF NOT EXISTS usuario (
-    id              INTEGER PRIMARY KEY,
-    email           TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    nombre          TEXT    NOT NULL,
-    password_hash   TEXT    NOT NULL,
-    rol             TEXT    NOT NULL DEFAULT 'tecnico' CHECK (rol IN ('tecnico', 'operario', 'admin')),
-    activo          INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
-    creado_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    ultimo_acceso   TEXT
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name          TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'technician' CHECK (role IN ('technician', 'admin')),
+    is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE TABLE IF NOT EXISTS sesion (
-    id              INTEGER PRIMARY KEY,
-    usuario_id      INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
-    token_hash      TEXT    NOT NULL UNIQUE,
-    creada_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    expira_en       TEXT    NOT NULL,
-    revocada        INTEGER NOT NULL DEFAULT 0 CHECK (revocada IN (0, 1))
+CREATE TABLE IF NOT EXISTS sessions (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    expires_at TEXT NOT NULL,
+    is_revoked INTEGER NOT NULL DEFAULT 0 CHECK (is_revoked IN (0, 1))
 );
 
-CREATE TABLE IF NOT EXISTS conversacion (
-    id              INTEGER PRIMARY KEY,
-    usuario_id      INTEGER NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
-    titulo          TEXT,
-    version_sistema TEXT    CHECK (version_sistema IN ('V1.0', 'V1.1', 'V2.0')),
-    -- FR-17: circuito al que se limita la búsqueda en este chat. NULL = todos.
-    subsistema      TEXT    CHECK (subsistema IN ('CIR-01', 'CIR-02', 'CIR-03')),
-    creada_en      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    actualizada_en  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    archivada       INTEGER NOT NULL DEFAULT 0 CHECK (archivada IN (0, 1)),
-    -- REQ-17: los chats no se borran de verdad para conservar el registro de auditoría.
-    borrado         INTEGER NOT NULL DEFAULT 0 CHECK (borrado IN (0, 1))
+CREATE TABLE IF NOT EXISTS conversations (
+    id               INTEGER PRIMARY KEY,
+    user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title            TEXT,
+    -- FR-10: vehicle version to use when it affects the answer.
+    vehicle_version  TEXT CHECK (vehicle_version IN ('V1.0', 'V1.1', 'V2.0')),
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    last_activity_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    is_archived      INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+    -- FR-14: keep deleted conversations available for administrator review.
+    is_deleted       INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1))
 );
 
-CREATE TABLE IF NOT EXISTS mensaje (
-    id              INTEGER PRIMARY KEY,
-    conversacion_id INTEGER NOT NULL REFERENCES conversacion(id) ON DELETE CASCADE,
-    rol             TEXT    NOT NULL CHECK (rol IN ('usuario', 'asistente')),
-    contenido       TEXT    NOT NULL,
-    creado_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    modelo          TEXT,
-    latencia_ms     INTEGER CHECK (latencia_ms >= 0),
-    error           TEXT,
-    -- Los datos de generación solo tienen sentido en las respuestas del asistente.
-    CHECK (rol = 'asistente' OR (modelo IS NULL AND latencia_ms IS NULL AND error IS NULL))
+CREATE TABLE IF NOT EXISTS messages (
+    id                  INTEGER PRIMARY KEY,
+    conversation_id     INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    sender              TEXT NOT NULL CHECK (sender IN ('user', 'assistant')),
+    content             TEXT NOT NULL,
+    created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    reply_to_message_id INTEGER REFERENCES messages(id),
+    model               TEXT,
+    latency_ms          INTEGER CHECK (latency_ms >= 0),
+    error               TEXT,
+    -- Each assistant reply points to a user message. Only replies have generation metadata.
+    CHECK (
+        (sender = 'assistant' AND reply_to_message_id IS NOT NULL)
+        OR (sender = 'user' AND reply_to_message_id IS NULL
+            AND model IS NULL AND latency_ms IS NULL AND error IS NULL)
+    )
 );
 
--- Chunks citados en cada respuesta. Se copian doc_code y pagina para no perder la
-CREATE TABLE IF NOT EXISTS fuente (
-    id              INTEGER PRIMARY KEY,
-    mensaje_id      INTEGER NOT NULL REFERENCES mensaje(id) ON DELETE CASCADE,
-    chunk_id        TEXT    NOT NULL,
-    doc_code        TEXT    NOT NULL,
-    pagina          INTEGER CHECK (pagina >= 1),
-    score           REAL,
-    orden           INTEGER NOT NULL CHECK (orden >= 1),
-    UNIQUE (mensaje_id, orden)
+-- FR-4: keep the cited pages and excerpt even if the document index changes.
+CREATE TABLE IF NOT EXISTS sources (
+    id         INTEGER PRIMARY KEY,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    chunk_id   TEXT NOT NULL,
+    doc_code   TEXT NOT NULL,
+    page_start INTEGER CHECK (page_start >= 1),
+    page_end   INTEGER CHECK (page_end IS NULL OR (page_start IS NOT NULL AND page_end >= page_start)),
+    excerpt    TEXT,
+    score      REAL,
+    position   INTEGER NOT NULL CHECK (position >= 1),
+    UNIQUE (message_id, position)
 );
 
 CREATE TABLE IF NOT EXISTS feedback (
-    id              INTEGER PRIMARY KEY,
-    mensaje_id      INTEGER NOT NULL UNIQUE REFERENCES mensaje(id) ON DELETE CASCADE,
-    util            INTEGER NOT NULL CHECK (util IN (0, 1)),
-    comentario      TEXT,
-    creado_en       TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    id         INTEGER PRIMARY KEY,
+    message_id INTEGER NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+    is_useful  INTEGER NOT NULL CHECK (is_useful IN (0, 1)),
+    comment    TEXT,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_sesion_usuario        ON sesion(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_conversacion_usuario  ON conversacion(usuario_id, actualizada_en);
-CREATE INDEX IF NOT EXISTS idx_mensaje_conversacion  ON mensaje(conversacion_id, creado_en);
-CREATE INDEX IF NOT EXISTS idx_fuente_mensaje        ON fuente(mensaje_id);
+CREATE INDEX IF NOT EXISTS idx_session_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_conversation_user ON conversations(user_id, last_activity_at);
+CREATE INDEX IF NOT EXISTS idx_message_conversation ON messages(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_message_reply_to ON messages(reply_to_message_id);
+CREATE INDEX IF NOT EXISTS idx_source_message ON sources(message_id);
 
--- SQLite no permite CHECK entre tablas: las fuentes y el feedback solo se asocian a respuestas.
-CREATE TRIGGER IF NOT EXISTS fuente_solo_asistente
-BEFORE INSERT ON fuente
-WHEN (SELECT rol FROM mensaje WHERE id = NEW.mensaje_id) = 'usuario'
+CREATE TRIGGER IF NOT EXISTS reply_to_user_in_same_conversation
+BEFORE INSERT ON messages
+WHEN NEW.reply_to_message_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM messages
+    WHERE id = NEW.reply_to_message_id
+        AND conversation_id = NEW.conversation_id
+        AND sender = 'user'
+)
 BEGIN
-    SELECT RAISE(ABORT, 'las fuentes solo se asocian a mensajes del asistente');
+    SELECT RAISE(ABORT, 'A reply must reference a user message in the same conversation');
 END;
 
-CREATE TRIGGER IF NOT EXISTS feedback_solo_asistente
+CREATE TRIGGER IF NOT EXISTS source_only_for_assistant
+BEFORE INSERT ON sources
+WHEN (SELECT sender FROM messages WHERE id = NEW.message_id) = 'user'
+BEGIN
+    SELECT RAISE(ABORT, 'Sources can only be attached to assistant messages');
+END;
+
+-- FR-20: users can rate assistant replies.
+CREATE TRIGGER IF NOT EXISTS feedback_only_for_assistant
 BEFORE INSERT ON feedback
-WHEN (SELECT rol FROM mensaje WHERE id = NEW.mensaje_id) = 'usuario'
+WHEN (SELECT sender FROM messages WHERE id = NEW.message_id) = 'user'
 BEGIN
-    SELECT RAISE(ABORT, 'el feedback solo se asocia a mensajes del asistente');
+    SELECT RAISE(ABORT, 'Feedback can only be attached to assistant messages');
 END;
 
--- Mantiene actualizada_en para ordenar el listado de chats por actividad.
-CREATE TRIGGER IF NOT EXISTS conversacion_actividad
-AFTER INSERT ON mensaje
+-- Update the timestamp used to sort conversations by activity.
+CREATE TRIGGER IF NOT EXISTS conversation_activity
+AFTER INSERT ON messages
 BEGIN
-    UPDATE conversacion SET actualizada_en = NEW.creado_en WHERE id = NEW.conversacion_id;
+    UPDATE conversations
+    SET last_activity_at = NEW.created_at
+    WHERE id = NEW.conversation_id;
 END;
