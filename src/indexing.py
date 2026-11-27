@@ -2,13 +2,11 @@
 import json
 import re
 from pathlib import Path
-from threading import RLock
 
 from .chunk_utils import ALL_VERSIONS
 from .config import COLLECTION_NAME
 
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
-
 
 class IndexNotFoundError(ValueError):
     pass
