@@ -1,124 +1,232 @@
-"""Chats: conversaciones, mensajes, fuentes citadas y valoraciones.
+"""Store conversations, messages, citations, and feedback in SQLite."""
 
-Estas funciones no comprueban de quién es cada conversación: quien las llame (el backend)
-debe verificar antes que pertenece al usuario de la sesión (REQ-24).
-"""
 from contextlib import closing
 
-from .db import RUTA, conectar
+from .db import DEFAULT_DB_PATH, connect
+
+CONVERSATION_FIELDS = (
+    "id, title, vehicle_version, created_at, last_activity_at, is_archived, is_deleted"
+)
+MESSAGE_FIELDS = "id, sender, content, created_at, reply_to_message_id, model, latency_ms, error"
+VISIBLE_CONVERSATION = "user_id = ? AND is_archived = 0 AND is_deleted = 0"
 
 
-def crear_conversacion(usuario_id, version_sistema=None, titulo=None, subsistema=None, ruta=RUTA) -> int:
-    with closing(conectar(ruta)) as db, db:
+def create_conversation(user_id, *, title=None, vehicle_version=None, path=DEFAULT_DB_PATH) -> int:
+    with closing(connect(path)) as db, db:
         cursor = db.execute(
-            "INSERT INTO conversacion (usuario_id, version_sistema, titulo, subsistema) VALUES (?, ?, ?, ?)",
-            (usuario_id, version_sistema, titulo, subsistema),
+            "INSERT INTO conversations (user_id, title, vehicle_version) VALUES (?, ?, ?)",
+            (user_id, title, vehicle_version),
         )
         return cursor.lastrowid
 
 
-def listar_conversaciones(usuario_id, ruta=RUTA) -> list[dict]:
-    """Chats visibles del usuario, el de actividad más reciente primero."""
-    with closing(conectar(ruta)) as db:
-        filas = db.execute(
-            """SELECT id, titulo, version_sistema, subsistema, creada_en, actualizada_en
-               FROM conversacion
-               WHERE usuario_id = ? AND archivada = 0 AND borrado = 0
-               ORDER BY actualizada_en DESC, id DESC""",
-            (usuario_id,),
+def list_conversations(user_id, *, path=DEFAULT_DB_PATH) -> list[dict]:
+    """List the user's visible chats, newest activity first."""
+    with closing(connect(path)) as db:
+        rows = db.execute(
+            f"""SELECT {CONVERSATION_FIELDS}
+                FROM conversations WHERE {VISIBLE_CONVERSATION}
+                ORDER BY last_activity_at DESC, id DESC""",
+            (user_id,),
         ).fetchall()
-    return [dict(f) for f in filas]
+    return [dict(row) for row in rows]
 
 
-def listar_todas_las_conversaciones(ruta=RUTA) -> list[dict]:
-    """Para el administrador (FR-8, FR-14): las de todos los usuarios, incluidas archivadas y borradas.
+def _is_active_admin(db, user_id) -> bool:
+    row = db.execute(
+        "SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND is_active = 1",
+        (user_id,),
+    ).fetchone()
+    return row is not None
 
-    Quien la llame debe comprobar antes que el usuario de la sesión tiene rol 'admin'.
-    """
-    with closing(conectar(ruta)) as db:
-        filas = db.execute(
-            """SELECT c.id, u.email, c.titulo, c.version_sistema, c.subsistema,
-                      c.creada_en, c.actualizada_en, c.archivada, c.borrado
-               FROM conversacion c JOIN usuario u ON u.id = c.usuario_id
-               ORDER BY c.actualizada_en DESC, c.id DESC"""
+
+def list_all_conversations(admin_id, *, path=DEFAULT_DB_PATH) -> list[dict] | None:
+    """List all chats for an authenticated administrator."""
+    with closing(connect(path)) as db:
+        db.execute("BEGIN")
+        if not _is_active_admin(db, admin_id):
+            return None
+
+        rows = db.execute(
+            """SELECT c.id, u.email, c.title, c.vehicle_version, c.created_at,
+                    c.last_activity_at, c.is_archived, c.is_deleted
+                FROM conversations AS c JOIN users AS u ON u.id = c.user_id
+                ORDER BY c.last_activity_at DESC, c.id DESC"""
         ).fetchall()
-    return [dict(f) for f in filas]
+    return [dict(row) for row in rows]
 
 
-def guardar_pregunta(conversacion_id, texto, ruta=RUTA) -> int:
-    with closing(conectar(ruta)) as db, db:
-        cursor = db.execute(
-            "INSERT INTO mensaje (conversacion_id, rol, contenido) VALUES (?, 'usuario', ?)",
-            (conversacion_id, texto),
-        )
-        return cursor.lastrowid
+def get_visible_conversation(conversation_id, user_id, *, path=DEFAULT_DB_PATH) -> dict | None:
+    with closing(connect(path)) as db:
+        row = db.execute(
+            f"SELECT {CONVERSATION_FIELDS} FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}",
+            (conversation_id, user_id),
+        ).fetchone()
+    return dict(row) if row else None
 
 
-def guardar_respuesta(conversacion_id, texto, fuentes, modelo, latencia_ms, error=None, ruta=RUTA) -> int:
-    """Guarda la respuesta y sus fuentes en una sola transacción: o se guarda todo o nada.
-
-    `fuentes` es la lista de chunks usados, ordenada por relevancia. Cada uno es un dict con
-    `chunk_id` y `doc_code` obligatorios, y `pagina` y `score` opcionales.
-    """
-    with closing(conectar(ruta)) as db, db:
-        cursor = db.execute(
-            """INSERT INTO mensaje (conversacion_id, rol, contenido, modelo, latencia_ms, error)
-               VALUES (?, 'asistente', ?, ?, ?, ?)""",
-            (conversacion_id, texto, modelo, latencia_ms, error),
-        )
-        mensaje_id = cursor.lastrowid
-        db.executemany(
-            "INSERT INTO fuente (mensaje_id, chunk_id, doc_code, pagina, score, orden) VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                (mensaje_id, f["chunk_id"], f["doc_code"], f.get("pagina"), f.get("score"), orden)
-                for orden, f in enumerate(fuentes, start=1)
-            ],
-        )
-        return mensaje_id
+def update_conversation(
+    conversation_id, user_id, *, title=None, is_archived=False, is_deleted=False, path=DEFAULT_DB_PATH
+) -> dict | None:
+    """Rename, archive, or mark a visible chat as deleted for its owner."""
+    with closing(connect(path)) as db, db:
+        row = db.execute(
+            f"""UPDATE conversations
+                SET title = COALESCE(?, title), is_archived = ?, is_deleted = ?
+                WHERE id = ? AND {VISIBLE_CONVERSATION}
+                RETURNING {CONVERSATION_FIELDS}""",
+            (title, int(is_archived), int(is_deleted), conversation_id, user_id),
+        ).fetchone()
+    return dict(row) if row else None
 
 
-def historial(conversacion_id, ruta=RUTA) -> list[dict]:
-    """Mensajes en orden; las respuestas incluyen sus fuentes en `fuentes`."""
-    with closing(conectar(ruta)) as db:
-        mensajes = [
-            dict(m)
-            for m in db.execute(
-                """SELECT id, rol, contenido, creado_en, modelo, latencia_ms, error
-                   FROM mensaje WHERE conversacion_id = ? ORDER BY creado_en, id""",
-                (conversacion_id,),
-            )
+def get_recent_context(conversation_id, user_id, *, limit=4, path=DEFAULT_DB_PATH) -> list[dict]:
+    """Return recent messages in chronological order for generation."""
+    with closing(connect(path)) as db:
+        rows = db.execute(
+            f"""SELECT sender, content FROM messages
+                WHERE conversation_id = (
+                    SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}
+                ) AND error IS NULL
+                ORDER BY created_at DESC, id DESC LIMIT ?""",
+            (conversation_id, user_id, limit),
+        ).fetchall()
+    return [dict(row) for row in reversed(rows)]
+
+
+def save_turn(
+    conversation_id, user_id, user_content, assistant_content, *,
+    sources, model=None, latency_ms=None, error=None, path=DEFAULT_DB_PATH,
+) -> dict | None:
+    """Save both messages and their citations together. Error codes support auditing."""
+    with closing(connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        chat = db.execute(
+            f"SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}",
+            (conversation_id, user_id),
+        ).fetchone()
+        if chat is None:
+            return None
+
+        user_message = dict(db.execute(
+            f"""INSERT INTO messages (conversation_id, sender, content)
+                VALUES (?, 'user', ?) RETURNING {MESSAGE_FIELDS}""",
+            (conversation_id, user_content),
+        ).fetchone())
+
+        assistant_message = dict(db.execute(
+            f"""INSERT INTO messages (
+                    conversation_id, sender, content, reply_to_message_id, model, latency_ms, error
+                ) VALUES (?, 'assistant', ?, ?, ?, ?, ?) RETURNING {MESSAGE_FIELDS}""",
+            (conversation_id, assistant_content, user_message["id"], model, latency_ms, error),
+        ).fetchone())
+
+        stored_sources = [
+            {
+                "chunk_id": source["chunk_id"],
+                "doc_code": source["doc_code"],
+                "page_start": source.get("page_start"),
+                "page_end": source.get("page_end"),
+                "excerpt": source.get("excerpt"),
+                "score": source.get("score"),
+                "position": position,
+            }
+            for position, source in enumerate(sources, start=1)
         ]
-        fuentes = {}
-        for f in db.execute(
-            """SELECT f.mensaje_id, f.chunk_id, f.doc_code, f.pagina, f.score
-               FROM fuente f JOIN mensaje m ON m.id = f.mensaje_id
-               WHERE m.conversacion_id = ? ORDER BY f.mensaje_id, f.orden""",
-            (conversacion_id,),
-        ):
-            fuentes.setdefault(f["mensaje_id"], []).append({k: f[k] for k in ("chunk_id", "doc_code", "pagina", "score")})
-    for m in mensajes:
-        if m["rol"] == "asistente":
-            m["fuentes"] = fuentes.get(m["id"], [])
-    return mensajes
-
-
-def archivar_conversacion(conversacion_id, ruta=RUTA) -> None:
-    with closing(conectar(ruta)) as db, db:
-        db.execute("UPDATE conversacion SET archivada = 1 WHERE id = ?", (conversacion_id,))
-
-
-def borrar_conversacion(conversacion_id, ruta=RUTA) -> None:
-    """Borrado lógico (REQ-17): el usuario deja de verla, pero sus mensajes se conservan."""
-    with closing(conectar(ruta)) as db, db:
-        db.execute("UPDATE conversacion SET borrado = 1 WHERE id = ?", (conversacion_id,))
-
-
-def valorar_respuesta(mensaje_id, util, comentario=None, ruta=RUTA) -> None:
-    """Guarda o cambia la valoración de una respuesta (solo respuestas del asistente)."""
-    with closing(conectar(ruta)) as db, db:
-        db.execute(
-            """INSERT INTO feedback (mensaje_id, util, comentario) VALUES (?, ?, ?)
-               ON CONFLICT (mensaje_id) DO UPDATE SET
-                   util = excluded.util, comentario = excluded.comentario, creado_en = excluded.creado_en""",
-            (mensaje_id, int(bool(util)), comentario),
+        db.executemany(
+            """INSERT INTO sources (
+                    message_id, chunk_id, doc_code, page_start, page_end, excerpt, score, position
+                ) VALUES (
+                    :message_id, :chunk_id, :doc_code, :page_start, :page_end, :excerpt, :score, :position
+                )""",
+            [dict(source, message_id=assistant_message["id"]) for source in stored_sources],
         )
+
+        title = " ".join(user_content.split())[:80]
+        db.execute(
+            "UPDATE conversations SET title = COALESCE(title, ?) WHERE id = ?",
+            (title, conversation_id),
+        )
+
+    assistant_message.update(sources=stored_sources, is_useful=None, comment=None)
+    return {"user": user_message, "assistant": assistant_message}
+
+
+def get_history(conversation_id, *, user_id, path=DEFAULT_DB_PATH) -> list[dict] | None:
+    """Read a visible chat for its owner."""
+    with closing(connect(path)) as db:
+        db.execute("BEGIN")
+        chat = db.execute(
+            f"SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}",
+            (conversation_id, user_id),
+        ).fetchone()
+        if chat is None:
+            return None
+        return _read_history(db, conversation_id)
+
+
+def get_admin_history(conversation_id, *, admin_id, path=DEFAULT_DB_PATH) -> list[dict] | None:
+    """Read any chat for an authenticated administrator, including deleted chats."""
+    with closing(connect(path)) as db:
+        db.execute("BEGIN")
+        if not _is_active_admin(db, admin_id):
+            return None
+
+        chat = db.execute(
+            "SELECT id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if chat is None:
+            return None
+        return _read_history(db, conversation_id)
+
+
+def _read_history(db, conversation_id) -> list[dict]:
+    messages = [
+        dict(row) for row in db.execute(
+            """SELECT m.id, m.sender, m.content, m.created_at, m.reply_to_message_id,
+                    m.model, m.latency_ms, m.error, f.is_useful, f.comment
+                FROM messages AS m LEFT JOIN feedback AS f ON f.message_id = m.id
+                WHERE m.conversation_id = ? ORDER BY m.created_at, m.id""",
+            (conversation_id,),
+        )
+    ]
+    sources_by_message = {}
+    for row in db.execute(
+        """SELECT s.message_id, s.chunk_id, s.doc_code, s.page_start, s.page_end,
+                s.excerpt, s.score, s.position
+            FROM sources AS s JOIN messages AS m ON m.id = s.message_id
+            WHERE m.conversation_id = ? ORDER BY s.message_id, s.position""",
+        (conversation_id,),
+    ):
+        source = dict(row)
+        message_id = source.pop("message_id")
+        sources_by_message.setdefault(message_id, []).append(source)
+
+    for message in messages:
+        if message["sender"] == "assistant":
+            message["sources"] = sources_by_message.get(message["id"], [])
+            if message["is_useful"] is not None:
+                message["is_useful"] = bool(message["is_useful"])
+        else:
+            del message["is_useful"], message["comment"]
+    return messages
+
+
+def rate_response(message_id, user_id, is_useful: bool, *, comment=None, path=DEFAULT_DB_PATH) -> bool:
+    """Set the rating for an assistant reply in the owner's visible chat."""
+    with closing(connect(path)) as db, db:
+        row = db.execute(
+            """INSERT INTO feedback (message_id, is_useful, comment)
+                SELECT m.id, ?, ?
+                FROM messages AS m JOIN conversations AS c ON c.id = m.conversation_id
+                WHERE m.id = ? AND m.sender = 'assistant' AND c.user_id = ?
+                    AND c.is_archived = 0 AND c.is_deleted = 0
+                ON CONFLICT (message_id) DO UPDATE SET
+                    is_useful = excluded.is_useful,
+                    comment = excluded.comment,
+                    updated_at = excluded.updated_at
+                RETURNING id""",
+            (int(is_useful), comment, message_id, user_id),
+        ).fetchone()
+    return row is not None
