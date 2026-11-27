@@ -94,33 +94,50 @@ def get_recent_context(conversation_id, user_id, *, limit=4, path=DEFAULT_DB_PAT
     return [dict(row) for row in reversed(rows)]
 
 
-def save_turn(
-    conversation_id, user_id, user_content, assistant_content, *,
-    sources, model=None, latency_ms=None, error=None, path=DEFAULT_DB_PATH,
-) -> dict | None:
-    """Save both messages and their citations together. Error codes support auditing."""
+def save_user_message(conversation_id, user_id, content, *, path=DEFAULT_DB_PATH) -> dict | None:
+    """Save the user's message before generating a reply."""
     with closing(connect(path)) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        chat = db.execute(
-            f"SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}",
-            (conversation_id, user_id),
+        row = db.execute(
+            f"""INSERT INTO messages (conversation_id, sender, content)
+                SELECT id, 'user', ? FROM conversations
+                WHERE id = ? AND {VISIBLE_CONVERSATION}
+                RETURNING {MESSAGE_FIELDS}""",
+            (content, conversation_id, user_id),
         ).fetchone()
-        if chat is None:
+        if row is None:
             return None
 
-        user_message = dict(db.execute(
-            f"""INSERT INTO messages (conversation_id, sender, content)
-                VALUES (?, 'user', ?) RETURNING {MESSAGE_FIELDS}""",
-            (conversation_id, user_content),
-        ).fetchone())
+        title = " ".join(content.split())[:80]
+        db.execute(
+            "UPDATE conversations SET title = COALESCE(title, ?) WHERE id = ?",
+            (title, conversation_id),
+        )
 
-        assistant_message = dict(db.execute(
+    return dict(row)
+
+
+def save_assistant_response(
+    conversation_id, user_id, user_message_id, content, *,
+    sources=(), model=None, latency_ms=None, error=None, path=DEFAULT_DB_PATH,
+) -> dict | None:
+    """Save a reply and its citations together for an existing user message."""
+    with closing(connect(path)) as db, db:
+        row = db.execute(
             f"""INSERT INTO messages (
                     conversation_id, sender, content, reply_to_message_id, model, latency_ms, error
-                ) VALUES (?, 'assistant', ?, ?, ?, ?, ?) RETURNING {MESSAGE_FIELDS}""",
-            (conversation_id, assistant_content, user_message["id"], model, latency_ms, error),
-        ).fetchone())
+                )
+                SELECT m.conversation_id, 'assistant', ?, m.id, ?, ?, ?
+                FROM messages AS m
+                JOIN conversations AS c ON c.id = m.conversation_id
+                WHERE m.id = ? AND m.conversation_id = ? AND m.sender = 'user'
+                    AND c.user_id = ? AND c.is_archived = 0 AND c.is_deleted = 0
+                RETURNING {MESSAGE_FIELDS}""",
+            (content, model, latency_ms, error, user_message_id, conversation_id, user_id),
+        ).fetchone()
+        if row is None:
+            return None
 
+        assistant_message = dict(row)
         stored_sources = [
             {
                 "chunk_id": source["chunk_id"],
@@ -142,14 +159,8 @@ def save_turn(
             [dict(source, message_id=assistant_message["id"]) for source in stored_sources],
         )
 
-        title = " ".join(user_content.split())[:80]
-        db.execute(
-            "UPDATE conversations SET title = COALESCE(title, ?) WHERE id = ?",
-            (title, conversation_id),
-        )
-
     assistant_message.update(sources=stored_sources, is_useful=None, comment=None)
-    return {"user": user_message, "assistant": assistant_message}
+    return assistant_message
 
 
 def get_history(conversation_id, *, user_id, path=DEFAULT_DB_PATH) -> list[dict] | None:
