@@ -1,37 +1,49 @@
-"""Base de datos SQLite de la aplicación (usuarios, sesiones y chats)."""
+"""Connect to and initialize AverIA's SQLite database."""
+
 import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-ESQUEMA = Path(__file__).with_name("schema.sql")
-PROYECTO = Path(__file__).resolve().parents[2]  # averIA/src/database/db.py -> averIA
+from ..config import PROJECT_ROOT
+
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
-def ruta_por_defecto() -> Path:
-    # Absoluta para no depender de la carpeta desde la que se lance; en el servidor (FR-11)
-    # se puede llevar a otro sitio con la variable de entorno AVERIA_DB.
-    return Path(os.environ.get("AVERIA_DB") or PROYECTO / "data" / "app" / "averia.db")
+def get_default_db_path() -> Path:
+    """Use AVERIA_DB when set, or the database under the project directory."""
+    configured_path = os.environ.get("AVERIA_DB")
+    if configured_path:
+        return Path(configured_path)
+    return PROJECT_ROOT / "data" / "app" / "averia.db"
 
 
-RUTA = ruta_por_defecto()
+DEFAULT_DB_PATH = get_default_db_path()
 
 
-def conectar(ruta=RUTA) -> sqlite3.Connection:
-    Path(ruta).parent.mkdir(parents=True, exist_ok=True)
-    conexion = sqlite3.connect(ruta)
-    conexion.row_factory = sqlite3.Row
-    # SQLite ignora las claves foráneas (y los ON DELETE CASCADE) si no se activa en cada conexión.
-    conexion.execute("PRAGMA foreign_keys = ON")
-    return conexion
+def connect(path: str | Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    """Open a connection with named rows and foreign key enforcement."""
+    database_path = Path(path)
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+
+    connection = sqlite3.connect(database_path)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
 
 
-def crear(ruta=RUTA) -> Path:
-    """Crea las tablas si no existen; se puede ejecutar varias veces sin perder datos."""
-    with closing(conectar(ruta)) as conexion:
-        conexion.executescript(ESQUEMA.read_text(encoding="utf-8"))
-    return Path(ruta)
+def initialize_database(path: str | Path = DEFAULT_DB_PATH) -> Path:
+    """Create missing tables, indexes, and triggers from schema.sql."""
+    database_path = Path(path)
+    schema = SCHEMA_PATH.read_text(encoding="utf-8")
+
+    with closing(connect(database_path)) as connection:
+        connection.execute("PRAGMA journal_mode = WAL")
+        with connection:
+            connection.executescript("BEGIN IMMEDIATE;\n" + schema)
+
+    return database_path
 
 
 if __name__ == "__main__":
-    print(f"Base de datos lista en {crear()}")
+    print(f"Database ready at {initialize_database()}")
