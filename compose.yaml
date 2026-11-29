@@ -1,0 +1,32 @@
+services:
+  api:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AVERIA_PORT:-8002}:8002"
+    environment:
+      AVERIA_DB: /state/averia.db
+      AVERIA_CHROMA_PATH: /state/chroma
+      AVERIA_DOCUMENTS_PATH: /state/documents
+      AVERIA_ALLOWED_HOSTS: ${AVERIA_ALLOWED_HOSTS:-127.0.0.1,localhost,10.0.2.2}
+      AVERIA_LLM_PROVIDER: ${AVERIA_LLM_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AVERIA_GROQ_MODEL: ${AVERIA_GROQ_MODEL:-openai/gpt-oss-20b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AVERIA_GEMINI_MODEL: ${AVERIA_GEMINI_MODEL:-gemini-3.1-flash-lite}
+    volumes:
+      - averia_state:/state
+      - embeddings_cache:/cache/huggingface
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30m
+
+volumes:
+  averia_state:
+  embeddings_cache:
