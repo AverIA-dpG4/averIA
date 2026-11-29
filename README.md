@@ -1,5 +1,5 @@
 # **AverIA**
-Sistema de asistencia técnica y diagnóstico automotriz basado en generación aumentada por recuperación (RAG). El proyecto permite consultar la documentación técnica oficial del vehículo ThermoDrive HTM-240 en lenguaje natural, garantizando respuestas fundamentadas, trazabilidad documental y eliminación de alucinaciones.
+Sistema de asistencia técnica y diagnóstico automotriz basado en generación aumentada por recuperación (RAG). El proyecto permite consultar la documentación técnica oficial del vehículo ThermoDrive HTM-240 en lenguaje natural, con respuestas apoyadas en fragmentos del manual y citas verificables.
 
 ## Sobre los ficheros base
 Todos los ficheros vacíos se deben subir por primera vez desde Main. Una vez subidos, se trabajará con ellos desde las ramas.
@@ -40,64 +40,68 @@ git merge *nombre-de-la-rama*
 
 **ADVERTENCIA:** siempre hacer git pull en la rama en la que se va a trabajar antes de empezar
 
-## Instalación y ejecución
+## Ejecutar AverIA
 
-ChromaDB depende de ONNX Runtime. ONNX Runtime publica ruedas para Python 3.11–3.14, pero no para Python 3.15, por lo que `pip` no puede resolver las dependencias en el Python 3.15 de este equipo. Usa Python 3.12 y crea un entorno virtual nuevo desde la raíz del repositorio.
+AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta cinco fragmentos pertinentes.
+
+### Backend con Docker Compose
+
+Requiere Docker con el complemento Compose. Si aún no tienes `.env`, créalo desde la raíz del proyecto:
+
+```bash
+cp .env.example .env
+```
+
+En `.env`, selecciona un proveedor y pega su clave:
+
+- `AVERIA_LLM_PROVIDER=groq` y `GROQ_API_KEY` usan GPT-OSS 20B. Consulta [las cuotas del plan gratuito](https://console.groq.com/docs/rate-limits).
+- `AVERIA_LLM_PROVIDER=gemini` y `GEMINI_API_KEY` usan Gemini 3.1 Flash-Lite. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
+
+```bash
+docker compose up --build -d
+docker compose logs -f api
+```
+
+La primera vez descarga BGE-M3 e indexa el manual base. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
+
+### Cliente Flutter
+
+Usa Flutter 3.44 o posterior con Dart 3.13 o posterior. En Linux, instala `zenity` o `kdialog` para seleccionar PDFs. Consulta la instalación de [Flutter para Linux](https://docs.flutter.dev/platform-integration/linux/setup) y de [Flutter con un SDK Android](https://docs.flutter.dev/platform-integration/android/setup). Ejecuta desde la raíz:
+
+```bash
+cd src/lib
+flutter pub get
+flutter run -d linux
+```
+
+En el emulador oficial de Android, el cliente de desarrollo usa `http://10.0.2.2:8002`. Obtén el ID con `flutter devices` y arranca con `flutter run -d ID_DEL_EMULADOR`. Puedes definir otra URL con `--dart-define=AVERIA_API_URL=https://tu-servidor`. Para distribuir el cliente, configura HTTPS en el servidor y usa esa URL en la compilación.
+
+Registra un usuario desde Flutter. Si debe administrar documentos, ejecuta desde la raíz:
+
+```bash
+docker compose exec api python -m src.api_usuarios administrador@example.com
+```
+
+Cierra la sesión y vuelve a entrar. La pestaña Documentos permite añadir, sustituir o retirar PDFs incorporados por un administrador. El manual consolidado se protege como base del corpus. Indica la versión del vehículo y el circuito al crear un chat si los conoces. Las citas de cada respuesta incluyen el código del documento, su página y el fragmento conservado en el historial.
+
+### Backend local sin Docker
+
+Usa Python 3.12. Estos comandos son para Linux:
 
 ```bash
 python3.12 -m venv .venv312
-.venv312/bin/python -m pip install --upgrade pip
-.venv312/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+.venv312/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
 .venv312/bin/python -m pip install -r requirements.txt
+.venv312/bin/python -m src.main indexar --si-falta
+.venv312/bin/python -m uvicorn src.api:app --host 127.0.0.1 --port 8002 --workers 1
 ```
 
-En Windows, sustituye `python3.12` por el lanzador `py -3.12` y `.venv312/bin/python` por `.venv312\Scripts\python.exe`.
+En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scripts\python.exe`. Copia `.env.example` a `.env` y configura el proveedor igual que para Docker. Para dar permisos administrativos en local, ejecuta `.venv312/bin/python -m src.api_usuarios administrador@example.com`.
 
-`ejecutar` extrae el PDF completo del repositorio, crea los fragmentos, calcula los embeddings con `BAAI/bge-m3`, escribe el índice Chroma y muestra los pasajes recuperados con sus citas. Sentence Transformers descarga el modelo en la primera ejecución si aún no está en caché.
+### Corpus, mantenimiento y pruebas
 
-También puedes construir el índice una vez y reutilizarlo en consultas posteriores.
-
-```bash
-.venv312/bin/python -m src.main indexar
-.venv312/bin/python -m src.main consultar "¿Qué significa HTM-0142?" --version V2.0
-```
-
-Usa `--pdf` en `indexar` o `ejecutar` para indicar otro PDF con la estructura del corpus. `--db` permite elegir la ubicación del índice. `--exportar-chunks` guarda los fragmentos en el JSON que indiques. Regenera los índices anteriores con `indexar` para aplicar el formato de citas y el filtro por versión.
-
-## Gestión de PDFs individuales
-
-```python
-from src.file_manager import add_document, delete_document, replace_document
-
-added = add_document("manual.pdf")
-updated = replace_document(added["file_id"], "manual_actualizado.pdf")
-print(updated["source_file"], updated["chunk_count"])
-
-deleted = delete_document(added["file_id"])
-print(deleted["deleted_file"], deleted["deleted_chunks"])
-```
-
-`add_document()` acepta una ruta o un archivo de la interfaz con `name` y `getvalue()`. Guarda el PDF en `data/app/documents` y usa el índice persistente de Chroma. Si usas un `storage_dir` o `db_path` personalizado, pásalo también al sustituir o borrar. `process_files(archivos)` devuelve el resultado o el error de cada PDF.
-
-Cada PDF puede contener uno o más documentos HTM240. El gestor rechaza el PDF completo si el nombre ya existe, algún documento incumple el formato de su tipo o aparece un boletín. El PDF completo del corpus es la única referencia de formato. Si un código ya existe, su nueva versión debe ser estrictamente superior a la que ya existe, contando la del original. Los documentos existentes sin una versión comparable no se pueden actualizar hasta que se defina una.
-
-El PDF original está protegido. Ejecuta `indexar` con el PDF original para que sus fragmentos estén disponibles en la búsqueda. Sustituir un PDF añadido conserva su `file_id` y su ruta. Borrarlo retira solo los chunks de ese archivo. Para cada documento afectado queda vigente la mayor versión aún indexada. Si falla una escritura, el gestor intenta restaurar el índice y propaga el error.
-
-## Fuentes y relaciones
-
-La búsqueda combina TF-IDF y similitud vectorial. Prioriza los identificadores de la pregunta y, si hay espacio entre los resultados, incorpora destinos de referencias y boletines relacionados. Si el apartado citado no figura en el índice, devuelve un pasaje del documento y lo indica. Cada pasaje incluye una cita, su página o intervalo y un enlace `file://…#page=N` al PDF original. El enlace se usa en el equipo donde está el PDF, con un visor que admita el ancla de página. Puedes fijar la versión del vehículo con `--version` y consultar documentos obsoletos con `--incluir-sustituidos`.
-
-La CLI devuelve pasajes citados. El resultado estructurado de `buscar_hibrido_sklearn` incluye `fuente` con los campos que acepta `guardar_respuesta` en SQLite. Para evaluar la recuperación con preguntas CSV, consulta [la guía de evaluación](docs/evaluation.md).
-
-## Chat web
-
-Copia `.env.example` a `.env` y configura `AVERIA_API_KEY`, `AVERIA_MODEL` y `AVERIA_API_URL`. Esta última debe contener la URL completa del endpoint de Chat Completions. El proveedor recibe la pregunta, el historial y los fragmentos recuperados.
-
-```powershell
-.\.venv312\Scripts\python.exe -m src.preparar_indice
-.\.venv312\Scripts\python.exe -m uvicorn src.main:app --host 127.0.0.1 --port 8002
-```
-
-Abre http://127.0.0.1:8002. El chat usa la misma colección `manual_mecanica` que la CLI y muestra hasta 20 fuentes de documentos vigentes.
-
-Los nuevos ficheros base se incorporan primero a la rama principal. Las dependencias se mantienen en `requirements.txt`.
+- El directorio `data/raw` contiene el material original y se incluye en la imagen Docker. Conserva los PDFs de trabajo incorporados desde la aplicación y su índice juntos en el volumen de estado.
+- Los PDFs gestionados deben ajustarse al formato del corpus. El gestor conserva el mayor número de versión por código documental y limita la incorporación de boletines a los del corpus original. La validez por versión del vehículo se aplica al buscar.
+- Ejecuta `.venv312/bin/python -m src.main consultar "¿Qué significa HTM-0142?" --version V2.0` para comprobar la recuperación en local. Utiliza el mismo índice que la API. Para reindexar un servicio en funcionamiento, detén primero el proceso que lo usa.
+- Si tienes datos previos, guarda una copia de `data/app` y `data/processed` antes de migrar. Los volúmenes Docker empiezan vacíos. El módulo de SQLite conserva y amplía el esquema actual de `data/app/averia.db`.
+- Desde la raíz, ejecuta `.venv312/bin/python -m pytest`. Desde `src/lib`, ejecuta `flutter analyze` y `flutter test`. Para medir la calidad de recuperación, utiliza [la guía de evaluación](docs/evaluation.md).
