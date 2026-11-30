@@ -1,19 +1,25 @@
 """Gestión de PDFs individuales y de sus fragmentos en Chroma."""
+from collections import Counter
 from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
 from shutil import copyfile
 from tempfile import NamedTemporaryFile
-from threading import Lock
 from uuid import uuid4
 
-from .config import DB_PATH, PDF_PATH, PROJECT_ROOT
-from .indexing import IndexNotFoundError, get_document_rows, open_index, serialize_metadata, version_key
+from .config import DB_PATH, DOCUMENTS_PATH, PDF_PATH, PROJECT_ROOT
+from .indexing import (
+    INDEX_LOCK,
+    IndexNotFoundError,
+    get_document_rows,
+    open_index,
+    serialize_metadata,
+    version_key,
+)
 from .text_to_vect import embed_chunks, extract_chunks
 
 RAW_DIR = PROJECT_ROOT / "data/raw"
-STORAGE_DIR = PROJECT_ROOT / "data/app/documents"
-_WRITE_LOCK = Lock()
+STORAGE_DIR = DOCUMENTS_PATH
 _CHUNK_FIELDS = ("documents", "embeddings", "metadatas")
 
 
@@ -28,6 +34,34 @@ def _managed_path(root, file_id):
     if target.is_relative_to(PDF_PATH.resolve().parent):
         raise ValueError("Los PDF del corpus original no se pueden sustituir ni eliminar.")
     return target
+
+
+def list_documents(*, storage_dir=STORAGE_DIR, db_path=DB_PATH):
+    """List managed PDFs and count their fragments in the index."""
+    root = Path(storage_dir).expanduser().resolve()
+    with INDEX_LOCK:
+        documents = []
+        for path in sorted(root.rglob("*")):
+            if path.suffix.lower() != ".pdf" or not path.is_file():
+                continue
+            file_id = path.relative_to(root).as_posix()
+            try:
+                _managed_path(root, file_id)
+            except ValueError:
+                continue
+            documents.append({"file_id": file_id, "name": path.name, "chunk_count": 0})
+
+        if documents:
+            try:
+                collection = open_index(db_path)
+            except IndexNotFoundError:
+                return documents
+            paths = [str(root / document["file_id"]) for document in documents]
+            rows = collection.get(where={"source_file": {"$in": paths}}, include=["metadatas"])
+            counts = Counter(meta["source_file"] for meta in rows["metadatas"])
+            for document, path in zip(documents, paths, strict=True):
+                document["chunk_count"] = counts[path]
+    return documents
 
 
 def _existing_chunks(collection, target, file_id):
@@ -177,7 +211,7 @@ def add_document(file, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_DIR
     name = Path(file.name).name
     storage = Path(storage_dir).expanduser().resolve()
     root = Path(raw_dir).expanduser().resolve() if raw_dir is not None and not from_path else storage
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         _check_filename(name, {root, storage, RAW_DIR.resolve()})
         file_id = f"{uuid4().hex}/{name}"
         path = _managed_path(root, file_id)
@@ -214,7 +248,7 @@ def process_files(files, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_D
 def replace_document(file_id, pdf_path, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
     """Sustituye un PDF existente, conserva su file_id y su ruta y renueva sus chunks."""
     root = Path(storage_dir).expanduser().resolve()
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         target = _managed_path(root, file_id)
         if not target.is_file():
             raise FileNotFoundError(f"No existe el PDF gestionado: {target}")
@@ -227,7 +261,7 @@ def replace_document(file_id, pdf_path, *, storage_dir=STORAGE_DIR, db_path=DB_P
 def delete_document(file_id, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
     """Borra un PDF por file_id y reactiva la mayor versión disponible de cada documento."""
     root = Path(storage_dir).expanduser().resolve()
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         target = _managed_path(root, file_id)
         collection = None
         if Path(db_path).exists():
