@@ -1,10 +1,16 @@
 """Extracción, fragmentación y vectorización del corpus."""
 from functools import lru_cache
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 
 from .config import BATCH_SIZE, DB_PATH, MODEL_NAME, PDF_PATH
-from .indexing import get_document_rows, open_index, serialize_metadata, version_key
+from .indexing import (
+    IndexNotFoundError,
+    get_document_rows,
+    open_index,
+    serialize_metadata,
+    version_key,
+)
 
 
 @lru_cache(maxsize=1)
@@ -14,6 +20,27 @@ def get_embedding_model():
     return SentenceTransformer(MODEL_NAME)
 
 
+def _source_revision(pdf_path: Path) -> str:
+    with pdf_path.open("rb") as pdf:
+        return file_digest(pdf, "sha256").hexdigest()
+
+
+def is_indexed(pdf_path: str | Path, db_path: str | Path = DB_PATH) -> bool:
+    """Check whether the index contains the current contents of this PDF."""
+    path = Path(pdf_path).expanduser().resolve(strict=True)
+    try:
+        collection = open_index(db_path)
+    except IndexNotFoundError:
+        return False
+
+    rows = collection.get(where={"source_file": str(path)}, include=["metadatas"])
+    if not rows["ids"]:
+        return False
+
+    revision = _source_revision(path)
+    return all(meta.get("source_revision") == revision for meta in rows["metadatas"])
+
+
 def extract_chunks(pdf_path=PDF_PATH, *, source_file=None, strict=False):
     """Extrae un PDF y usa su ruta definitiva en las citas si se está preparando una copia."""
     from .chunking import TextChunker
@@ -21,6 +48,7 @@ def extract_chunks(pdf_path=PDF_PATH, *, source_file=None, strict=False):
 
     pdf_path = Path(pdf_path).expanduser().resolve(strict=True)
     source = pdf_path if source_file is None else Path(source_file)
+    revision = _source_revision(pdf_path)
     pages = PDFIngestor(str(pdf_path), preserve_headers=strict).extract_pages()
     chunker = TextChunker()
     if strict:
@@ -42,6 +70,7 @@ def extract_chunks(pdf_path=PDF_PATH, *, source_file=None, strict=False):
     for chunk in chunks:
         chunk["chunk_id"] = f"{file_id}::{chunk['chunk_id']}"
         chunk["metadata"]["file_id"] = file_id
+        chunk["metadata"]["source_revision"] = revision
     return pages, chunks
 
 

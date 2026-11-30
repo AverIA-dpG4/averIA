@@ -61,23 +61,23 @@ def test_indexa_y_recupera_codigo_arbol_y_boletin(tmp_path, monkeypatch):
     indice = tmp_path / "chroma"
     assert text_to_vect.index_chunks(chunks, indice) == 4
 
-    resultados = search.buscar_hibrido_sklearn("HTM-0142", db_path=indice, version="V2.0", top_k=3)
+    resultados = search.hybrid_search("HTM-0142", db_path=indice, version="V2.0", top_k=3)
     assert [r["relacion"] for r in resultados] == [
         "referencia_en_pregunta", "boletin_relacionado", "referencia_documental",
     ]
     assert [r["fuente"]["pagina"] for r in resultados] == [4, 10, 8]
     assert resultados[0]["fuente"]["url"] == f"{pdf.as_uri()}#page=4"
 
-    resultados = search.buscar_hibrido_sklearn("DIA-001 > 4.9", db_path=indice, top_k=1)
+    resultados = search.hybrid_search("DIA-001 > 4.9", db_path=indice, top_k=1)
     assert resultados[0]["relacion"] == "referencia_documental_general"
     assert resultados[0]["fuente"]["doc_code"] == "HTM240-DIA-001"
 
-    resultados = search.buscar_hibrido_sklearn("HTM-0142", db_path=indice, version="V1.1")
+    resultados = search.hybrid_search("HTM-0142", db_path=indice, version="V1.1")
     assert {r["fuente"]["pagina"] for r in resultados} == {4, 8}
 
     # Una reindexación elimina los chunks que ya no están en el corpus.
     text_to_vect.index_chunks(chunks[:2], indice)
-    resultados = search.buscar_hibrido_sklearn("HTM-0142", db_path=indice, incluir_sustituidos=True)
+    resultados = search.hybrid_search("HTM-0142", db_path=indice, incluir_sustituidos=True)
     assert {r["fuente"]["pagina"] for r in resultados} == {4, 8}
 
 
@@ -104,7 +104,7 @@ def test_usa_la_coleccion_y_el_modelo_recibidos_y_filtra_el_circuito(tmp_path, m
         embeddings=[[1.0, 0.0]] * len(chunks),
         metadatas=[serialize_metadata(chunk["metadata"]) for chunk in chunks],
     )
-    resultados = search.buscar_hibrido_sklearn(
+    resultados = search.hybrid_search(
         "Falla de bomba", collection=coleccion, model=ModeloDePrueba(),
         db_path=tmp_path / "incorrecto", subsistema="CIR-02",
     )
