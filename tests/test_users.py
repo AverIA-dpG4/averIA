@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 
 from src.database.db import conectar, crear
-from src.database.usuario import cerrar_sesion, crear_usuario, iniciar_sesion, usuario_de_token
+from src.database.users import cerrar_sesion, crear_usuario, iniciar_sesion, usuario_de_token
 
 
 @pytest.fixture

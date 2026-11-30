@@ -3,12 +3,12 @@ import sqlite3
 
 import pytest
 
-from src.database.conversaciones import (
+from src.database.conversations import (
     archivar_conversacion, borrar_conversacion, crear_conversacion, guardar_pregunta,
     guardar_respuesta, historial, listar_conversaciones, listar_todas_las_conversaciones, valorar_respuesta,
 )
 from src.database.db import conectar, crear
-from src.database.usuario import crear_usuario
+from src.database.users import crear_usuario
 
 FUENTES = [
     {"chunk_id": "HTM240-MAN-001::4", "doc_code": "HTM240-MAN-001", "pagina": 4, "score": 0.91},
