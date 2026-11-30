@@ -1,19 +1,18 @@
 """Gestión de PDFs individuales y de sus fragmentos en Chroma."""
+from collections import Counter
 from contextlib import contextmanager
-from os import PathLike
+from os import PathLike, getenv
 from pathlib import Path
 from shutil import copyfile
 from tempfile import NamedTemporaryFile
-from threading import Lock
 from uuid import uuid4
 
 from .config import DB_PATH, PDF_PATH, PROJECT_ROOT
-from .indexing import IndexNotFoundError, get_document_rows, open_index, serialize_metadata, version_key
+from .indexing import INDEX_LOCK, IndexNotFoundError, get_document_rows, open_index, serialize_metadata, version_key
 from .text_to_vect import embed_chunks, extract_chunks
 
 RAW_DIR = PROJECT_ROOT / "data/raw"
-STORAGE_DIR = PROJECT_ROOT / "data/app/documents"
-_WRITE_LOCK = Lock()
+STORAGE_DIR = Path(getenv("AVERIA_DOCUMENTS_PATH") or PROJECT_ROOT / "data/app/documents").expanduser()
 _CHUNK_FIELDS = ("documents", "embeddings", "metadatas")
 
 
@@ -30,14 +29,34 @@ def _managed_path(root, file_id):
     return target
 
 
-def _existing_chunks(collection, target, file_id):
+def _existing_chunks(collection, target):
     if collection is None:
         return {"ids": [], "metadatas": []}
-    source = {"source_file": str(target)}
-    rows = collection.get(where={"$and": [source, {"file_id": file_id}]}, include=list(_CHUNK_FIELDS))
-    if not rows["ids"]:  # Compatibilidad con índices anteriores al gestor.
-        rows = collection.get(where=source, include=list(_CHUNK_FIELDS))
+    rows = collection.get(where={"source_file": str(target)}, include=list(_CHUNK_FIELDS))
     return {key: rows[key] for key in ("ids", *_CHUNK_FIELDS)}
+
+
+def list_documents(*, storage_dir=STORAGE_DIR, db_path=DB_PATH):
+    """Lista los PDF gestionados y cuenta sus fragmentos por ruta interna."""
+    root = Path(storage_dir).expanduser().resolve()
+    with INDEX_LOCK:
+        try:
+            rows = open_index(db_path).get(include=["metadatas"])
+        except IndexNotFoundError:
+            counts = Counter()
+        else:
+            counts = Counter(meta.get("source_file") for meta in rows["metadatas"])
+        documents = []
+        for path in sorted(root.rglob("*")):
+            if path.suffix.lower() != ".pdf" or not path.is_file():
+                continue
+            file_id = path.relative_to(root).as_posix()
+            try:
+                _managed_path(root, file_id)
+            except ValueError:
+                continue
+            documents.append({"file_id": file_id, "name": path.name, "chunk_count": counts[str(path)]})
+    return documents
 
 
 def _document_rows(collection, codes):
@@ -127,7 +146,7 @@ def _index_document(pdf_path, target, file_id, db_path):
     _, chunks = extract_chunks(pdf_path, source_file=target, strict=True)
     metadatas = [serialize_metadata({**chunk["metadata"], "file_id": file_id}) for chunk in chunks]
     collection = open_index(db_path, create=True)
-    previous = _existing_chunks(collection, target, file_id)
+    previous = _existing_chunks(collection, target)
     codes = {meta["doc_id"] for meta in metadatas + previous["metadatas"]}
     existing = _document_rows(collection, codes)
     _check_versions(metadatas, existing)
@@ -177,7 +196,7 @@ def add_document(file, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_DIR
     name = Path(file.name).name
     storage = Path(storage_dir).expanduser().resolve()
     root = Path(raw_dir).expanduser().resolve() if raw_dir is not None and not from_path else storage
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         _check_filename(name, {root, storage, RAW_DIR.resolve()})
         file_id = f"{uuid4().hex}/{name}"
         path = _managed_path(root, file_id)
@@ -214,7 +233,7 @@ def process_files(files, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_D
 def replace_document(file_id, pdf_path, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
     """Sustituye un PDF existente, conserva su file_id y su ruta y renueva sus chunks."""
     root = Path(storage_dir).expanduser().resolve()
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         target = _managed_path(root, file_id)
         if not target.is_file():
             raise FileNotFoundError(f"No existe el PDF gestionado: {target}")
@@ -227,7 +246,7 @@ def replace_document(file_id, pdf_path, *, storage_dir=STORAGE_DIR, db_path=DB_P
 def delete_document(file_id, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
     """Borra un PDF por file_id y reactiva la mayor versión disponible de cada documento."""
     root = Path(storage_dir).expanduser().resolve()
-    with _WRITE_LOCK:
+    with INDEX_LOCK:
         target = _managed_path(root, file_id)
         collection = None
         if Path(db_path).exists():
@@ -236,7 +255,7 @@ def delete_document(file_id, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
             except IndexNotFoundError:
                 pass
         relative_id = target.relative_to(root).as_posix()
-        previous = _existing_chunks(collection, target, relative_id)
+        previous = _existing_chunks(collection, target)
         existing = _document_rows(collection, {meta["doc_id"] for meta in previous["metadatas"]})
         changes = _status_changes(existing, previous["ids"])
         deleted_file = target.is_file()

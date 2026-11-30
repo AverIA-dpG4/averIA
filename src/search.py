@@ -1,14 +1,21 @@
 """Recuperación híbrida y resolución de referencias del corpus."""
+import re
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from .chunk_utils import ALL_VERSIONS, extract_refs
 from .config import DB_PATH
-from .indexing import open_index, deserialize_metadata
+from .indexing import INDEX_LOCK, deserialize_metadata, open_index
 from .text_to_vect import get_embedding_model
 
 ENTITY_TYPES = {"component", "dtc", "indicator", "case"}
 SPECIFIC_CATALOGS = {"CAT", "DIA", "DTC", "ADV"}
+CIRCUIT_RE = {
+    "CIR-01": re.compile(r"\bCIR[ -]?01\b|\bcircuito (?:t[eé]rmico )?(?:(?:del|de) )?motor\b", re.I),
+    "CIR-02": re.compile(r"\bCIR[ -]?02\b|\bcircuito (?:t[eé]rmico )?(?:de (?:la )?)?bater[ií]a\b", re.I),
+    "CIR-03": re.compile(r"\bCIR[ -]?03\b|\belectr[oó]nica de potencia\b", re.I),
+}
 
 
 def _claves(metadata):
@@ -25,13 +32,15 @@ def _fuente(fragmento):
     m = fragmento["metadata"]
     return {
         "chunk_id": fragmento["chunk_id"],
-        "doc_code": m["doc_id"],
+        "doc_code": Path(m["source_file"]).name if m["doc_type"] == "generico" else m["doc_id"],
         "pagina": m["page_start"],
         "pagina_fin": m["page_end"],
         "cita": m["citation"],
         "version_documento": m.get("doc_version"),
         "versiones_aplicables": m.get("applicable_versions", []),
         "estado": m["status"],
+        "file_id": m.get("file_id"),
+        "source_revision": m.get("source_revision"),
         "url": f"{Path(m['source_file']).resolve().as_uri()}#page={m['page_start']}",
         "score": fragmento["rrf_score"],
     }
@@ -115,18 +124,36 @@ def _seleccionar(fragmentos, ranking, referencias, top_k):
     return list(seleccion.values())
 
 
+@lru_cache(maxsize=8)
+def _indice_lexico(documentos):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    vectorizer = TfidfVectorizer(strip_accents="unicode")
+    try:
+        return vectorizer, vectorizer.fit_transform(documentos)
+    except ValueError as error:
+        if "empty vocabulary" not in str(error):
+            raise
+        return None, None
+
+
+def _coincide_circuito(patron, texto, meta):
+    campos = [texto, *(meta.get(campo) or "" for campo in ("doc_title", "unit_title", "circuit", "subsystem"))]
+    return any(patron.search(campo) for campo in campos)
+
+
 def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
                            version=None, incluir_sustituidos=False, collection=None,
-                           model=None, max_distance=None):
-    from sklearn.feature_extraction.text import TfidfVectorizer
+                           model=None, max_distance=None, subsistema=None):
     from sklearn.metrics.pairwise import cosine_similarity
 
     if not pregunta.strip() or top_k < 1 or k_fusion < 1:
         raise ValueError("Indica una pregunta y parámetros de búsqueda positivos.")
     if version is not None and version not in ALL_VERSIONS:
         raise ValueError(f"Versión de vehículo desconocida: {version}")
+    if subsistema is not None and subsistema not in CIRCUIT_RE:
+        raise ValueError(f"Circuito desconocido: {subsistema}")
 
-    collection = open_index(db_path)
     filtros = []
     if not incluir_sustituidos:
         filtros.append({"status": "current"})
@@ -134,24 +161,32 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
         filtros.append({f"aplica_{version}": True})
     where = {"$and": filtros} if len(filtros) > 1 else next(iter(filtros), None)
 
-    data = collection.get(where=where, include=["documents", "metadatas"])
-    if not data["ids"]:
-        return []
+    with INDEX_LOCK:
+        if collection is None:
+            collection = open_index(db_path)
+        data = collection.get(where=where, include=["documents", "metadatas"])
+        filas = list(zip(data["ids"], data["documents"], data["metadatas"], strict=True))
+        if subsistema:
+            patron = CIRCUIT_RE[subsistema]
+            filas = [fila for fila in filas if _coincide_circuito(patron, fila[1], fila[2])]
+        if not filas:
+            return []
 
-    ids, documents = data["ids"], data["documents"]
-    candidatos = min(top_k * 4, len(ids))
-    vectorizer = TfidfVectorizer()
-    matriz = vectorizer.fit_transform(documents)
-    similitudes = cosine_similarity(vectorizer.transform([pregunta]), matriz)[0]
-    lexical = [ids[i] for i in similitudes.argsort()[::-1][:candidatos] if similitudes[i] > 0]
+        ids, documentos, _ = zip(*filas)
+        candidatos = min(top_k * 4, len(ids))
+        vectorizer, matriz = _indice_lexico(documentos)
+        lexical = []
+        if vectorizer is not None:
+            similitudes = cosine_similarity(vectorizer.transform([pregunta]), matriz)[0]
+            lexical = [ids[i] for i in (-similitudes).argsort(kind="stable")[:candidatos] if similitudes[i] > 0]
 
-    embedding = get_embedding_model().encode(
-        pregunta, convert_to_numpy=True, normalize_embeddings=True,
-    )
-    matches = collection.query(
-        query_embeddings=[list(map(float, embedding))], where=where, n_results=candidatos,
-        include=["distances"] if max_distance is not None else [],
-    )
+        embedding_model = model if model is not None else get_embedding_model()
+        embedding = embedding_model.encode(pregunta, convert_to_numpy=True, normalize_embeddings=True)
+        matches = collection.query(
+            query_embeddings=[list(map(float, embedding))], where=where, n_results=candidatos,
+            ids=list(ids) if subsistema else None,
+            include=["distances"] if max_distance is not None else [],
+        )
     semantic = matches["ids"][0]
     if max_distance is not None:
         semantic = [chunk_id for chunk_id, distance in zip(semantic, matches["distances"][0], strict=True)
@@ -165,9 +200,9 @@ def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
     fragmentos = {
         chunk_id: {"chunk_id": chunk_id, "text": text, "metadata": deserialize_metadata(metadata),
                    "rrf_score": scores.get(chunk_id)}
-        for chunk_id, text, metadata in zip(ids, documents, data["metadatas"])
+        for chunk_id, text, metadata in filas
     }
-    ranking = sorted(scores, key=scores.get, reverse=True)
+    ranking = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
     return _seleccionar(fragmentos, ranking, extract_refs(pregunta), top_k)
 
 
