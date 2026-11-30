@@ -2,6 +2,7 @@ PyMuPDF==2.1
 pymupdf4llm==2.1
 langchain-text-splitters>=1.1,<2
 fastapi>=0.115,<1
+argon2-cffi>=23.1,<26
 uvicorn>=0.30,<1
 httpx>=0.28,<1
 sentence-transformers>=5.1,<6
