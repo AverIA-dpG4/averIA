@@ -86,10 +86,10 @@ En el emulador oficial de Android, el cliente de desarrollo usa `http://10.0.2.2
 Registra un usuario desde Flutter. Si debe administrar documentos, ejecuta desde la raíz:
 
 ```bash
-docker compose exec api python -m src.api_usuarios administrador@example.com
+docker compose exec api python -m src.auth_routes administrador@example.com
 ```
 
-Cierra la sesión y vuelve a entrar. La pestaña Documentos permite añadir, sustituir o retirar PDFs incorporados por un administrador. El manual consolidado se protege como base del corpus. Indica la versión del vehículo y el circuito al crear un chat si los conoces. Las citas de cada respuesta incluyen el código del documento, su página y el fragmento conservado en el historial.
+Cierra la sesión y vuelve a entrar. La pestaña Documentos permite añadir, sustituir o retirar PDFs incorporados por un administrador. El manual consolidado se protege como base del corpus. Indica la versión del vehículo al crear un chat si la conoces. Las citas de cada respuesta incluyen el código del documento, su página y el fragmento conservado en el historial.
 
 ### Backend local sin Docker
 
@@ -103,7 +103,7 @@ python3.12 -m venv .venv312
 .venv312/bin/python -m uvicorn src.api:app --host 127.0.0.1 --port 8002 --workers 1
 ```
 
-En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scripts\python.exe`. Copia `.env.example` a `.env` y configura el proveedor igual que para Docker. Para dar permisos administrativos en local, ejecuta `.venv312/bin/python -m src.api_usuarios administrador@example.com`.
+En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scripts\python.exe`. Copia `.env.example` a `.env` y configura el proveedor igual que para Docker. Para dar permisos administrativos en local, ejecuta `.venv312/bin/python -m src.auth_routes administrador@example.com`.
 
 ### Corpus, mantenimiento y pruebas
 

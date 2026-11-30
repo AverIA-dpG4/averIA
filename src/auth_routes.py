@@ -12,7 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr
 
 from .database.db import get_default_db_path, initialize_database
-from .database.usuario import (
+from .database.users import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
     EmailAlreadyExistsError,

@@ -18,8 +18,8 @@ def get_embedding_model():
     )
 
 
-def source_revision(pdf_path):
-    with Path(pdf_path).open("rb") as pdf:
+def _source_revision(pdf_path: Path) -> str:
+    with pdf_path.open("rb") as pdf:
         return file_digest(pdf, "sha256").hexdigest()
 
 
@@ -32,7 +32,7 @@ def is_indexed(pdf_path, db_path=DB_PATH):
         except IndexNotFoundError:
             return False
         rows = collection.get(where={"source_file": str(path)}, include=["metadatas"])
-        revision = source_revision(path)
+        revision = _source_revision(path)
         return bool(rows["ids"]) and all(meta.get("source_revision") == revision for meta in rows["metadatas"])
 
 
@@ -69,7 +69,7 @@ def extract_chunks(pdf_path=PDF_PATH, *, source_file=None, strict=False):
     if not chunks:
         raise ValueError(f"No se pudo extraer texto de {pdf_path}.")
     file_id = sha256(str(source).encode()).hexdigest()[:16]
-    revision = source_revision(pdf_path)
+    revision = _source_revision(pdf_path)
     for chunk in chunks:
         chunk["chunk_id"] = f"{file_id}:{revision[:16]}::{chunk['chunk_id']}"
         chunk["metadata"]["file_id"] = file_id

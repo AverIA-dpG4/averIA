@@ -1,18 +1,25 @@
 """Gestión de PDFs individuales y de sus fragmentos en Chroma."""
 from collections import Counter
 from contextlib import contextmanager
-from os import PathLike, getenv
+from os import PathLike
 from pathlib import Path
 from shutil import copyfile
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from .config import DB_PATH, PDF_PATH, PROJECT_ROOT
-from .indexing import INDEX_LOCK, IndexNotFoundError, get_document_rows, open_index, serialize_metadata, version_key
+from .config import DB_PATH, DOCUMENTS_PATH, PDF_PATH, PROJECT_ROOT
+from .indexing import (
+    INDEX_LOCK,
+    IndexNotFoundError,
+    get_document_rows,
+    open_index,
+    serialize_metadata,
+    version_key,
+)
 from .text_to_vect import embed_chunks, extract_chunks
 
 RAW_DIR = PROJECT_ROOT / "data/raw"
-STORAGE_DIR = Path(getenv("AVERIA_DOCUMENTS_PATH") or PROJECT_ROOT / "data/app/documents").expanduser()
+STORAGE_DIR = DOCUMENTS_PATH
 _CHUNK_FIELDS = ("documents", "embeddings", "metadatas")
 
 
@@ -29,23 +36,10 @@ def _managed_path(root, file_id):
     return target
 
 
-def _existing_chunks(collection, target):
-    if collection is None:
-        return {"ids": [], "metadatas": []}
-    rows = collection.get(where={"source_file": str(target)}, include=list(_CHUNK_FIELDS))
-    return {key: rows[key] for key in ("ids", *_CHUNK_FIELDS)}
-
-
 def list_documents(*, storage_dir=STORAGE_DIR, db_path=DB_PATH):
-    """Lista los PDF gestionados y cuenta sus fragmentos por ruta interna."""
+    """List managed PDFs and count their fragments in the index."""
     root = Path(storage_dir).expanduser().resolve()
     with INDEX_LOCK:
-        try:
-            rows = open_index(db_path).get(include=["metadatas"])
-        except IndexNotFoundError:
-            counts = Counter()
-        else:
-            counts = Counter(meta.get("source_file") for meta in rows["metadatas"])
         documents = []
         for path in sorted(root.rglob("*")):
             if path.suffix.lower() != ".pdf" or not path.is_file():
@@ -55,8 +49,29 @@ def list_documents(*, storage_dir=STORAGE_DIR, db_path=DB_PATH):
                 _managed_path(root, file_id)
             except ValueError:
                 continue
-            documents.append({"file_id": file_id, "name": path.name, "chunk_count": counts[str(path)]})
+            documents.append({"file_id": file_id, "name": path.name, "chunk_count": 0})
+
+        if documents:
+            try:
+                collection = open_index(db_path)
+            except IndexNotFoundError:
+                return documents
+            paths = [str(root / document["file_id"]) for document in documents]
+            rows = collection.get(where={"source_file": {"$in": paths}}, include=["metadatas"])
+            counts = Counter(meta["source_file"] for meta in rows["metadatas"])
+            for document, path in zip(documents, paths, strict=True):
+                document["chunk_count"] = counts[path]
     return documents
+
+
+def _existing_chunks(collection, target, file_id):
+    if collection is None:
+        return {"ids": [], "metadatas": []}
+    source = {"source_file": str(target)}
+    rows = collection.get(where={"$and": [source, {"file_id": file_id}]}, include=list(_CHUNK_FIELDS))
+    if not rows["ids"]:  # Compatibilidad con índices anteriores al gestor.
+        rows = collection.get(where=source, include=list(_CHUNK_FIELDS))
+    return {key: rows[key] for key in ("ids", *_CHUNK_FIELDS)}
 
 
 def _document_rows(collection, codes):
@@ -146,7 +161,7 @@ def _index_document(pdf_path, target, file_id, db_path):
     _, chunks = extract_chunks(pdf_path, source_file=target, strict=True)
     metadatas = [serialize_metadata({**chunk["metadata"], "file_id": file_id}) for chunk in chunks]
     collection = open_index(db_path, create=True)
-    previous = _existing_chunks(collection, target)
+    previous = _existing_chunks(collection, target, file_id)
     codes = {meta["doc_id"] for meta in metadatas + previous["metadatas"]}
     existing = _document_rows(collection, codes)
     _check_versions(metadatas, existing)
@@ -255,7 +270,7 @@ def delete_document(file_id, *, storage_dir=STORAGE_DIR, db_path=DB_PATH):
             except IndexNotFoundError:
                 pass
         relative_id = target.relative_to(root).as_posix()
-        previous = _existing_chunks(collection, target)
+        previous = _existing_chunks(collection, target, relative_id)
         existing = _document_rows(collection, {meta["doc_id"] for meta in previous["metadatas"]})
         changes = _status_changes(existing, previous["ids"])
         deleted_file = target.is_file()

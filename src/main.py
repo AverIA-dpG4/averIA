@@ -11,7 +11,7 @@ if __package__ in (None, ""):
 
 from .chunk_utils import ALL_VERSIONS
 from .config import DB_PATH, PDF_PATH
-from .search import CIRCUIT_RE, buscar_hibrido_sklearn, formatear_resultados
+from .search import hybrid_search, formatear_resultados
 from .text_to_vect import extract_chunks, index_chunks, is_indexed
 
 
@@ -30,7 +30,6 @@ def main(argv=None):
             cmd.add_argument("pregunta")
             cmd.add_argument("--top-k", type=int, default=5)
             cmd.add_argument("--version", choices=ALL_VERSIONS)
-            cmd.add_argument("--subsistema", choices=CIRCUIT_RE)
             cmd.add_argument("--incluir-sustituidos", action="store_true")
     args = parser.parse_args(argv)
 
@@ -49,9 +48,9 @@ def main(argv=None):
                     json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8",
                 )
         if args.accion != "indexar":
-            resultados = buscar_hibrido_sklearn(
+            resultados = hybrid_search(
                 args.pregunta, top_k=args.top_k, db_path=args.db, version=args.version,
-                incluir_sustituidos=args.incluir_sustituidos, subsistema=args.subsistema,
+                incluir_sustituidos=args.incluir_sustituidos,
             )
             print(formatear_resultados(resultados))
     except (ValueError, OSError) as error:

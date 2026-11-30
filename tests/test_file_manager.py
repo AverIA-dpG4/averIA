@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from src import document_validation, file_manager, text_to_vect
-from src.file_manager import add_document, delete_document, process_files, replace_document
+from src.file_manager import add_document, delete_document, list_documents, process_files, replace_document
 from src.chunking import TextChunker
 from src.indexing import open_index
 from src.ingest import PDFIngestor
@@ -158,6 +158,9 @@ def test_deletes_only_selected_pdf_and_all_its_chunks(documents):
     assert delete_document(selected["file_id"], **paths) == {
         **result, "deleted_file": False, "deleted_chunks": 0,
     }
+    assert list_documents(**paths) == [
+        {"file_id": other["file_id"], "name": "otro.pdf", "chunk_count": other["chunk_count"]},
+    ]
 
 
 @pytest.mark.parametrize("failure", ["index", "file"])

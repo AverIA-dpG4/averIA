@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 
 String tituloChat(Datos chat) =>
-    chat['titulo'] as String? ?? 'Nueva conversación';
+    chat['title'] as String? ?? 'Nueva conversación';
 
 class Burbuja extends StatelessWidget {
   const Burbuja({super.key, required this.mensaje, this.votar});
@@ -13,8 +13,8 @@ class Burbuja extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final delUsuario = mensaje['rol'] == 'usuario';
-    final fuentes = (mensaje['fuentes'] as List?)?.cast<Datos>() ?? [];
+    final delUsuario = mensaje['sender'] == 'user';
+    final fuentes = (mensaje['sources'] as List?)?.cast<Datos>() ?? [];
     return Align(
       alignment: delUsuario ? Alignment.centerRight : Alignment.centerLeft,
       child: Card(
@@ -32,7 +32,7 @@ class Burbuja extends StatelessWidget {
                 style: tema.textTheme.labelLarge,
               ),
               const SizedBox(height: 6),
-              SelectableText(mensaje['contenido'] as String),
+              SelectableText(mensaje['content'] as String),
               if (mensaje['error'] case final String error)
                 Text(error, style: TextStyle(color: tema.colorScheme.error)),
               if (fuentes.isNotEmpty)
@@ -49,7 +49,7 @@ class Burbuja extends StatelessWidget {
                             Text(
                               '[${i + 1}] ${fuente['doc_code'] ?? 'Manual'} ${_pagina(fuente)}',
                             ),
-                            SelectableText(fuente['texto'] as String? ?? ''),
+                            SelectableText(fuente['excerpt'] as String? ?? ''),
                           ],
                         ),
                       ),
@@ -61,14 +61,14 @@ class Burbuja extends StatelessWidget {
                   children: [
                     IconButton(
                       tooltip: 'Respuesta útil',
-                      isSelected: mensaje['util'] == true,
+                      isSelected: mensaje['is_useful'] == true,
                       selectedIcon: const Icon(Icons.thumb_up),
                       icon: const Icon(Icons.thumb_up_outlined),
                       onPressed: () => votar!(true),
                     ),
                     IconButton(
                       tooltip: 'Respuesta poco útil',
-                      isSelected: mensaje['util'] == false,
+                      isSelected: mensaje['is_useful'] == false,
                       selectedIcon: const Icon(Icons.thumb_down),
                       icon: const Icon(Icons.thumb_down_outlined),
                       onPressed: () => votar!(false),
@@ -83,8 +83,8 @@ class Burbuja extends StatelessWidget {
   }
 
   String _pagina(Datos fuente) {
-    final inicio = fuente['pagina'];
-    final fin = fuente['pagina_fin'];
+    final inicio = fuente['page_start'];
+    final fin = fuente['page_end'];
     if (inicio == null) return '';
     return fin != null && fin != inicio ? '· pp. $inicio–$fin' : '· p. $inicio';
   }

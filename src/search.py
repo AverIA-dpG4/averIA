@@ -142,7 +142,7 @@ def _coincide_circuito(patron, texto, meta):
     return any(patron.search(campo) for campo in campos)
 
 
-def buscar_hibrido_sklearn(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
+def hybrid_search(pregunta, top_k=5, k_fusion=60, *, db_path=DB_PATH,
                            version=None, incluir_sustituidos=False, collection=None,
                            model=None, max_distance=None, subsistema=None):
     from sklearn.metrics.pairwise import cosine_similarity
@@ -229,7 +229,7 @@ def formatear_resultados(resultados):
 
 def ask(pregunta):
     """Adaptador de evaluación que devuelve evidencia documental citada."""
-    return formatear_resultados(buscar_hibrido_sklearn(pregunta))
+    return formatear_resultados(hybrid_search(pregunta))
 
 
 def question():
