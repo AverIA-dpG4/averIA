@@ -1,0 +1,570 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'chat.dart';
+
+void main() => runApp(const AveriaApp());
+
+class ArsoftColors {
+  static const navyDeep = Color(0xFF03152E); 
+  static const navySurface = Color(0xFF091E3A); 
+  static const navyElevated = Color(0xFF0F294A); 
+  static const electricBlue = Color(0xFF0080FF); 
+  static const cyanAccent = Color(0xFF38BDF8); 
+  static const iceBackground = Color(0xFFF4F7FB); 
+  static const slateBorder = Color(0xFF1E3A5F); 
+}
+
+class LogoAveria extends StatelessWidget {
+  const LogoAveria({super.key, this.size = 64, this.borderRadius = 16});
+  final double size;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(
+          color: esOscuro
+              ? ArsoftColors.electricBlue.withValues(alpha: 0.4)
+              : const Color(0xFFE2E8F0),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ArsoftColors.navyDeep.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.all(size * 0.12),
+        child: Image.asset(
+          'assets/icon/averia_icon.png',
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => Center(
+            child: Icon(
+              Icons.precision_manufacturing_rounded,
+              size: size * 0.55,
+              color: ArsoftColors.electricBlue,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AveriaApp extends StatefulWidget {
+  const AveriaApp({super.key, this.api = const AveriaApi()});
+  final AveriaApi api;
+
+  @override
+  State<AveriaApp> createState() => _AveriaAppState();
+}
+
+class _AveriaAppState extends State<AveriaApp> {
+  final _navegador = GlobalKey<NavigatorState>();
+  Sesion? _sesion;
+  String? _aviso;
+  ThemeMode _modo = ThemeMode.dark;
+  Color _color = ArsoftColors.electricBlue;
+
+  void _cerrar({required bool caducada}) {
+    final sesion = _sesion;
+    if (sesion == null) return;
+    _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
+    setState(() {
+      _sesion = null;
+      _aviso = caducada ? 'La sesión ha caducado. Vuelve a entrar.' : null;
+    });
+    if (!caducada) {
+      unawaited(widget.api.salir(sesion).onError<ErrorApi>((_, _) {}));
+    }
+  }
+
+  void _ajustes(BuildContext context, Sesion sesion) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) {
+          final tema = Theme.of(context);
+          return Scaffold(
+            appBar: AppBar(title: const Text('Perfil y ajustes')),
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: _color.withValues(alpha: 0.2),
+                          foregroundColor: _color,
+                          child: const Icon(Icons.person),
+                        ),
+                        title: Text(
+                          sesion.usuario['name'] as String,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(sesion.usuario['email'] as String),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      title: const Text('Modo oscuro'),
+                      subtitle: const Text(
+                        'Estética nocturna de alto contraste ARSOFT',
+                      ),
+                      value: tema.brightness == Brightness.dark,
+                      onChanged: (oscuro) => setState(
+                        () => _modo = oscuro ? ThemeMode.dark : ThemeMode.light,
+                      ),
+                    ),
+                    const Divider(height: 32),
+                    Text(
+                      'Color de acento corporativo',
+                      style: tema.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (nombre, color) in const [
+                          ('Azul ARSOFT', ArsoftColors.electricBlue),
+                          ('Marino Profundo', Color(0xFF0A3673)),
+                          ('Cian Tech', Color(0xFF00A8E8)),
+                          ('Gris Acero', Color(0xFF455A64)),
+                        ])
+                          ChoiceChip(
+                            label: Text(nombre),
+                            selected: _color == color,
+                            onSelected: (_) {
+                              setState(() => _color = color);
+                            },
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 40),
+                    OutlinedButton.icon(
+                      onPressed: () => _cerrar(caducada: false),
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Cerrar sesión'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  ThemeData _tema(Brightness brillo) {
+    final esOscuro = brillo == Brightness.dark;
+    final esquemaBase = ColorScheme.fromSeed(
+      seedColor: _color,
+      brightness: brillo,
+    );
+
+    final esquema = esOscuro
+        ? esquemaBase.copyWith(
+            primary: _color,
+            onPrimary: Colors.white,
+            primaryContainer: const Color(0xFF0B3B75),
+            onPrimaryContainer: Colors.white,
+            secondary: ArsoftColors.cyanAccent,
+            surface: ArsoftColors.navyDeep,
+            surfaceContainerLow: const Color(0xFF061A36),
+            surfaceContainer: ArsoftColors.navySurface,
+            surfaceContainerHigh: ArsoftColors.navyElevated,
+            outlineVariant: ArsoftColors.slateBorder,
+          )
+        : esquemaBase.copyWith(
+            primary: ArsoftColors.navyDeep,
+            onPrimary: Colors.white,
+            primaryContainer: const Color(0xFFD6E8FF),
+            onPrimaryContainer: ArsoftColors.navyDeep,
+            secondary: _color,
+            surface: ArsoftColors.iceBackground,
+            surfaceContainerLow: Colors.white,
+            surfaceContainer: Colors.white,
+            surfaceContainerHigh: const Color(0xFFE8EEF6),
+            outlineVariant: const Color(0xFFCBD5E1),
+          );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: esquema,
+      scaffoldBackgroundColor: esquema.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: esOscuro
+            ? ArsoftColors.navySurface
+            : Colors.white,
+        foregroundColor: esOscuro ? Colors.white : ArsoftColors.navyDeep,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        surfaceTintColor: Colors.transparent,
+        shape: Border(
+          bottom: BorderSide(color: esquema.outlineVariant, width: 1),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: esOscuro ? ArsoftColors.navySurface : Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: esquema.outlineVariant, width: 1),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: esOscuro ? _color : ArsoftColors.navyDeep,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: esOscuro ? ArsoftColors.navyElevated : Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: esquema.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: esquema.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: _color, width: 1.8),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sesion = _sesion;
+    return MaterialApp(
+      title: 'AverIA · ARSOFT',
+      navigatorKey: _navegador,
+      debugShowCheckedModeBanner: false,
+      themeMode: _modo,
+      theme: _tema(Brightness.light),
+      darkTheme: _tema(Brightness.dark),
+      home: sesion == null
+          ? Acceso(
+              api: widget.api,
+              aviso: _aviso,
+              alEntrar: (sesion) => setState(() => _sesion = sesion),
+            )
+          : ChatScreen(
+              api: widget.api,
+              sesion: sesion,
+              caducar: () => _cerrar(caducada: true),
+              abrirAjustes: (context) => _ajustes(context, sesion),
+            ),
+    );
+  }
+}
+
+class Acceso extends StatefulWidget {
+  const Acceso({
+    super.key,
+    required this.api,
+    required this.alEntrar,
+    this.aviso,
+  });
+  final AveriaApi api;
+  final ValueChanged<Sesion> alEntrar;
+  final String? aviso;
+
+  @override
+  State<Acceso> createState() => _AccesoState();
+}
+
+class _AccesoState extends State<Acceso> {
+  final _formulario = GlobalKey<FormState>();
+  final _nombre = TextEditingController();
+  final _email = TextEditingController();
+  final _clave = TextEditingController();
+  final _repetir = TextEditingController();
+  bool _registro = false;
+  bool _ocupado = false;
+  bool _mostrarClave = false;
+  String? _aviso;
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    _email.dispose();
+    _clave.dispose();
+    _repetir.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enviar() async {
+    if (_ocupado || !_formulario.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _ocupado = true;
+      _aviso = null;
+    });
+    try {
+      if (_registro) {
+        await widget.api.registrar(
+          _nombre.text.trim(),
+          _email.text.trim(),
+          _clave.text,
+        );
+        if (!mounted) return;
+        _clave.clear();
+        _repetir.clear();
+        setState(() {
+          _registro = false;
+          _mostrarClave = false;
+          _aviso = 'Cuenta creada. Ya puedes iniciar sesión.';
+        });
+      } else {
+        final sesion = await widget.api.entrar(_email.text.trim(), _clave.text);
+        if (mounted) widget.alEntrar(sesion);
+      }
+    } on ErrorApi catch (e) {
+      if (mounted) setState(() => _aviso = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final esOscuro = tema.brightness == Brightness.dark;
+    final aviso = _aviso ?? widget.aviso;
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: esOscuro
+                ? const [ArsoftColors.navyDeep, Color(0xFF021024)]
+                : const [Color(0xFFE8F1FC), ArsoftColors.iceBackground],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Card(
+                  color: esOscuro
+                      ? ArsoftColors.navySurface.withValues(alpha: 0.92)
+                      : Colors.white,
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: AutofillGroup(
+                      child: Form(
+                        key: _formulario,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Center(child: LogoAveria(size: 80)),
+                            const SizedBox(height: 16),
+                            Text(
+                              'AverIA',
+                              textAlign: TextAlign.center,
+                              style: tema.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'ASISTENTE DE DIAGNÓSTICO TÉCNICO · ARSOFT',
+                              textAlign: TextAlign.center,
+                              style: tema.textTheme.labelSmall?.copyWith(
+                                color: esOscuro ? ArsoftColors.cyanAccent : ArsoftColors.electricBlue,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            if (_registro) ...[
+                              TextFormField(
+                                controller: _nombre,
+                                enabled: !_ocupado,
+                                autofillHints: const [AutofillHints.name],
+                                textInputAction: TextInputAction.next,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nombre',
+                                  prefixIcon: Icon(Icons.badge_outlined),
+                                ),
+                                validator: (v) => v!.trim().isEmpty
+                                    ? 'Introduce tu nombre.'
+                                    : null,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            TextFormField(
+                              controller: _email,
+                              enabled: !_ocupado,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
+                              textInputAction: TextInputAction.next,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Email corporativo',
+                                prefixIcon: Icon(Icons.alternate_email),
+                              ),
+                              validator: (v) =>
+                                  RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                      .hasMatch(v!.trim())
+                                  ? null
+                                  : 'Introduce un email válido.',
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _clave,
+                              enabled: !_ocupado,
+                              obscureText: !_mostrarClave,
+                              autofillHints: [
+                                _registro
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              textInputAction: _registro
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onFieldSubmitted: (_) {
+                                if (!_registro) _enviar();
+                              },
+                              decoration: InputDecoration(
+                                labelText: 'Contraseña',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: _mostrarClave
+                                      ? 'Ocultar contraseña'
+                                      : 'Mostrar contraseña',
+                                  onPressed: () => setState(
+                                    () => _mostrarClave = !_mostrarClave,
+                                  ),
+                                  icon: Icon(
+                                    _mostrarClave
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
+                                ),
+                              ),
+                              validator: (v) {
+                                if (v!.isEmpty) {
+                                  return 'Introduce tu contraseña.';
+                                }
+                                if (_registro && v.runes.length < 8) {
+                                  return 'Usa al menos 8 caracteres.';
+                                }
+                                return null;
+                              },
+                            ),
+                            if (_registro) ...[
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _repetir,
+                                enabled: !_ocupado,
+                                obscureText: !_mostrarClave,
+                                onFieldSubmitted: (_) => _enviar(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Repite la contraseña',
+                                  prefixIcon: Icon(Icons.lock_reset),
+                                ),
+                                validator: (v) => v != _clave.text
+                                    ? 'Las contraseñas no coinciden.'
+                                    : null,
+                              ),
+                            ],
+                            if (aviso != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: tema.colorScheme.errorContainer
+                                        .withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      aviso,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 22),
+                            FilledButton(
+                              onPressed: _ocupado ? null : _enviar,
+                              child: Text(
+                                _ocupado
+                                    ? 'Conectando…'
+                                    : (_registro
+                                          ? 'Crear cuenta'
+                                          : 'Iniciar sesión'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: _ocupado
+                                  ? null
+                                  : () {
+                                      _formulario.currentState?.reset();
+                                      _clave.clear();
+                                      _repetir.clear();
+                                      setState(() {
+                                        _registro = !_registro;
+                                        _aviso = null;
+                                        _mostrarClave = false;
+                                      });
+                                    },
+                              child: Text(
+                                _registro
+                                    ? 'Volver al inicio de sesión'
+                                    : '¿No tienes cuenta? Registrarme',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
