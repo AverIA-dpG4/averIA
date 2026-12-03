@@ -207,6 +207,8 @@ def _find_sources(
         sources.append({
             "chunk_id": source["chunk_id"],
             "doc_code": source["doc_code"],
+            "document_version": source.get("document_version"),
+            "applicable_versions": source.get("applicable_versions"),
             "page_start": source["page_start"],
             "page_end": source["page_end"],
             "excerpt": result["text"],
