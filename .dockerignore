@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!src/
+!src/*.py
+!src/database/
+!src/database/*.py
+!src/database/schema.sql
+!data/
+!data/raw/
+!data/raw/**

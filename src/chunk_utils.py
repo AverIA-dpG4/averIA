@@ -91,11 +91,12 @@ def extract_refs(text: str, exclude=()) -> List[str]:
         trees += [f"HTM240-DIA-001>{n}" for n in re.findall(r"4\.\d+", m.group(1))]
 
     #códigos DTC: HTM-0101 / HTM-0101 a HTM-0110
-    for m in re.finditer(r"HTM-(\d{4})(?:\s+a\s+HTM-(\d{4}))?", text, re.I):
+    for m in re.finditer(r"\bHTM-?(\d{4})\b(?:\s+a\s+HTM-?(\d{4})\b)?", text, re.I):
         first, last = int(m.group(1)), int(m.group(2) or m.group(1))
         codes += [f"HTM-{n:04d}" for n in range(first, last + 1)]
 
-    entities = re.findall(r"\b(?:TES-\d{2}|CMP-\d{2}|HTM-CASO-\d{3})\b", text.upper())
+    entities = re.findall(r"\b(?:(?:TES|CMP)-?\d{2}|HTM-CASO-\d{3})\b", text.upper())
+    entities = [re.sub(r"^(TES|CMP)(\d{2})$", r"\1-\2", entity) for entity in entities]
     qualified = {ref.split(">")[0] for ref in trees}
     refs = dict.fromkeys(trees + codes + entities + [doc for doc in docs if doc not in qualified])
     return [r for r in refs if r not in exclude]

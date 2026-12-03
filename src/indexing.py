@@ -1,11 +1,14 @@
 """Persistencia y formato de los metadatos del índice documental."""
 import json
 import re
+from pathlib import Path
+from threading import RLock
 
 from .chunk_utils import ALL_VERSIONS
 from .config import COLLECTION_NAME
 
 LIST_FIELDS = {"applicable_versions", "refs", "amends_documents"}
+INDEX_LOCK = RLock()
 
 
 class IndexNotFoundError(ValueError):
@@ -14,15 +17,17 @@ class IndexNotFoundError(ValueError):
 
 def open_index(db_path, *, create=False):
     import chromadb
-    from chromadb.config import Settings
 
-    client = chromadb.PersistentClient(path=str(db_path))
+    path = Path(db_path).expanduser().resolve()
+    if not create and not path.is_dir():
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `index`.")
+    client = chromadb.PersistentClient(path=str(path))
     if create:
         return client.get_or_create_collection(
             name=COLLECTION_NAME, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None,
         )
     if not any(collection.name == COLLECTION_NAME for collection in client.list_collections()):
-        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `index`.")
     return client.get_collection(name=COLLECTION_NAME, embedding_function=None)
 
 

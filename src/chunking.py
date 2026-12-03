@@ -123,8 +123,8 @@ class TextChunker:
         m["doc_date"] = f.get("Fecha") or f.get("Fecha de entrada en vigor")
 
         #estado: current por defecto, replaced si es un documento sustituido
-        estado = (f.get("Estado") or "").lower()
-        m["status"] = "replaced" if d.replaced or "sustituido" in estado else "current"
+        document_status = (f.get("Estado") or "").lower()
+        m["status"] = "replaced" if d.replaced or "sustituido" in document_status else "current"
 
         #versiones aplicables: cada tipo usa un nombre distinto para el campo
         #guardar el texto original y la lista limpia, None si no lo declara (en los PRC aparece en el paso 3)

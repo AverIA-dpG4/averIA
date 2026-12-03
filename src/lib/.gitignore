@@ -49,3 +49,5 @@ app.*.map.json
 
 # Salida de compilación de Gradle
 /android/build/
+/android/app/build/
+/android/app/.gradle/

@@ -4,7 +4,7 @@ from datetime import date
 from functools import lru_cache
 
 from .chunking import DOC_RE, HEADING_RE, TERM_RE, TextChunker, _clean_title
-from .chunk_utils import bullet_fields, parse_versions
+from .chunk_utils import ALL_VERSIONS, bullet_fields, parse_versions
 from .config import PDF_PATH
 
 REPEATED_SECTIONS = {
@@ -28,7 +28,7 @@ def reference_documents():
     return docs
 
 
-def _upload_pages(pages):
+def normalize_document_pages(pages):
     """Adapta títulos de PDF individuales (#) a la jerarquía del corpus (##)."""
     normalized = []
     title_level = None
@@ -93,7 +93,7 @@ def _validate_structure(chunker, doc, reference):
         for title in titles:
             if not re.fullmatch(pattern, title):
                 raise ValueError(f"{code}: la sección «{title}» no sigue el formato de {doc.doc_type}.")
-    else:
+    elif doc.doc_type != "DIC":
         reference_sections = dict(chunker._sections(reference))
         expected = list(reference_sections)
         if titles != expected:
@@ -124,7 +124,7 @@ def _validate_structure(chunker, doc, reference):
         bodies = dict(sections)
         if not any(re.match(r"\s*1[.)]\s+\S", text) for text, _ in bodies["Pasos"]):
             raise ValueError(f"{code}: la sección «Pasos» debe contener una lista numerada.")
-        if not parse_versions(" ".join(text for text, _ in bodies["Aplicabilidad"])):
+        if not set(parse_versions(" ".join(text for text, _ in bodies["Aplicabilidad"]))) & set(ALL_VERSIONS):
             raise ValueError(f"{code}: la sección «Aplicabilidad» no indica versiones del vehículo.")
     if doc.doc_type == "ADV":
         if not any(unit.unit_type == "indicator" for unit in units):
@@ -146,7 +146,7 @@ def _validate_structure(chunker, doc, reference):
 
 
 def validate_documents(chunker, pages):
-    docs = chunker.read_documents(_upload_pages(pages))
+    docs = chunker.read_documents(normalize_document_pages(pages))
     if not docs:
         raise ValueError("El PDF no contiene documentos HTM240 con texto extraíble.")
     seen = set()
@@ -182,7 +182,7 @@ def validate_documents(chunker, pages):
             except ValueError:
                 raise ValueError(f"{doc.doc_id}: la fecha debe tener el formato AAAA-MM-DD.") from None
         if applicability := doc.fields.get("Aplicable a"):
-            if not parse_versions(applicability):
+            if not set(parse_versions(applicability)) & set(ALL_VERSIONS):
                 raise ValueError(f"{doc.doc_id}: «Aplicable a» no indica versiones del vehículo.")
         _validate_structure(chunker, doc, reference)
     return docs
