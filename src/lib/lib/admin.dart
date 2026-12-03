@@ -97,7 +97,7 @@ class _AdministracionState extends State<Administracion> {
     final confirmar = await confirmarAccion(
       context,
       'Eliminar PDF',
-      'Se retirará ${pdf['nombre']} del índice de consulta.',
+      'Se retirará ${pdf['name']} del índice de consulta.',
       'Eliminar PDF',
     );
     if (confirmar && mounted) {
@@ -154,8 +154,8 @@ class _AdministracionState extends State<Administracion> {
         for (final pdf in _pdfs)
           ListTile(
             leading: const Icon(Icons.picture_as_pdf_outlined),
-            title: Text(pdf['nombre'] as String),
-            subtitle: Text('${pdf['chunks']} fragmentos'),
+            title: Text(pdf['name'] as String),
+            subtitle: Text('${pdf['chunk_count']} fragmentos'),
             trailing: PopupMenuButton<String>(
               tooltip: 'Opciones del PDF',
               enabled: !_cargando,
@@ -249,10 +249,9 @@ class _AuditoriaState extends State<Auditoria> {
                       subtitle: Text(
                         [
                           if (dato['email'] case final String email) email,
-                          if (dato['borrado'] == 1 || dato['borrado'] == true)
+                          if (dato['is_deleted'] == true)
                             'Eliminada'
-                          else if (dato['archivada'] == 1 ||
-                              dato['archivada'] == true)
+                          else if (dato['is_archived'] == true)
                             'Archivada',
                         ].join(' · '),
                       ),

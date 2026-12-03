@@ -47,7 +47,7 @@ class _AveriaAppState extends State<AveriaApp> {
               children: [
                 ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.person)),
-                  title: Text(sesion.usuario['nombre'] as String),
+                  title: Text(sesion.usuario['name'] as String),
                   subtitle: Text(sesion.usuario['email'] as String),
                 ),
                 const Divider(),

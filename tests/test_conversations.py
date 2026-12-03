@@ -9,6 +9,7 @@ from src.database.conversations import (
     create_conversation,
     get_admin_history,
     get_history,
+    get_visible_conversation,
     list_all_conversations,
     list_conversations,
     rate_response,
@@ -30,6 +31,7 @@ def path(tmp_path):
     path = initialize_database(tmp_path / "averia.db")
     create_user("ana@taller.es", "Ana", "secreta123", path=path)
     create_user("luis@taller.es", "Luis", "secreta456", role="admin", path=path)
+    create_user("eva@taller.es", "Eva", "secreta789", path=path)
     return path
 
 
@@ -48,6 +50,7 @@ def test_history_keeps_reply_and_its_sources(path):
     assert second["sources"][1] == {
         **SOURCES[1], "page_start": None, "page_end": None, "excerpt": None, "score": None, "position": 2,
     }
+    assert get_history(chat, user_id=3, path=path) is None
 
 
 def test_failed_reply_is_saved_without_sources(path):
@@ -115,6 +118,7 @@ def test_admin_lists_all_conversations_including_deleted_chats(path):
 def test_vehicle_version_can_be_omitted_and_rejects_unknown_values(path):
     known = create_conversation(1, vehicle_version="V2.0", path=path)
     unspecified = create_conversation(1, path=path)
+    assert get_visible_conversation(known, 1, path=path)["vehicle_version"] == "V2.0"
     versions = {chat["id"]: chat["vehicle_version"] for chat in list_conversations(1, path=path)}
     assert versions == {known: "V2.0", unspecified: None}
     with pytest.raises(sqlite3.IntegrityError):
@@ -125,6 +129,7 @@ def test_feedback_can_be_updated(path):
     chat = create_conversation(1, path=path)
     question = save_user_message(chat, 1, "Hola", path=path)
     reply = save_assistant_response(chat, 1, question["id"], "Respuesta", sources=SOURCES, path=path)
+    assert not rate_response(reply["id"], 3, True, path=path)
     assert rate_response(reply["id"], 1, True, path=path)
     assert rate_response(reply["id"], 1, False, comment="Versión antigua", path=path)
     with closing(connect(path)) as db:

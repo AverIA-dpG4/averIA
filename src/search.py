@@ -1,10 +1,11 @@
 """Hybrid retrieval and corpus reference resolution."""
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from .chunk_utils import ALL_VERSIONS, extract_refs
 from .config import DB_PATH
-from .indexing import open_index, deserialize_metadata
+from .indexing import INDEX_LOCK, deserialize_metadata, open_index
 from .text_to_vect import get_embedding_model
 
 ENTITY_TYPES = {"component", "dtc", "indicator", "case"}
@@ -23,16 +24,19 @@ def _reference_keys(metadata):
 
 def _source(fragment):
     m = fragment["metadata"]
+    source_path = Path(m["source_file"])
     return {
         "chunk_id": fragment["chunk_id"],
-        "doc_code": m["doc_id"],
+        "doc_code": source_path.name if m["doc_type"] == "generico" else m["doc_id"],
         "page_start": m["page_start"],
         "page_end": m["page_end"],
         "citation": m["citation"],
         "document_version": m.get("doc_version"),
         "applicable_versions": m.get("applicable_versions", []),
         "status": m["status"],
-        "url": f"{Path(m['source_file']).resolve().as_uri()}#page={m['page_start']}",
+        "file_id": m.get("file_id"),
+        "source_revision": m.get("source_revision"),
+        "url": f"{source_path.resolve().as_uri()}#page={m['page_start']}",
         "score": fragment["rrf_score"],
     }
 
@@ -114,11 +118,23 @@ def _select_fragments(fragments, ranking, references, top_k):
     return list(selected.values())
 
 
+@lru_cache(maxsize=8)
+def _lexical_index(documents):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    vectorizer = TfidfVectorizer(strip_accents="unicode")
+    try:
+        return vectorizer, vectorizer.fit_transform(documents)
+    except ValueError as error:
+        if "empty vocabulary" not in str(error):
+            raise
+        return None, None
+
+
 def hybrid_search(
     question_text, top_k=5, k_fusion=60, *, db_path=DB_PATH, version=None,
     include_replaced=False, collection=None, model=None, max_distance=None,
 ):
-    from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics.pairwise import cosine_similarity
 
     if not question_text.strip() or top_k < 1 or k_fusion < 1:
@@ -126,8 +142,6 @@ def hybrid_search(
     if version is not None and version not in ALL_VERSIONS:
         raise ValueError(f"Versión de vehículo desconocida: {version}")
 
-    if collection is None:
-        collection = open_index(db_path)
     filters = []
     if not include_replaced:
         filters.append({"status": "current"})
@@ -135,26 +149,32 @@ def hybrid_search(
         filters.append({f"aplica_{version}": True})
     where = {"$and": filters} if len(filters) > 1 else next(iter(filters), None)
 
-    data = collection.get(where=where, include=["documents", "metadatas"])
-    if not data["ids"]:
-        return []
+    with INDEX_LOCK:
+        if collection is None:
+            collection = open_index(db_path)
+        data = collection.get(where=where, include=["documents", "metadatas"])
+        if not data["ids"]:
+            return []
 
-    ids, documents = data["ids"], data["documents"]
-    candidate_count = min(top_k * 4, len(ids))
-    vectorizer = TfidfVectorizer()
-    matrix = vectorizer.fit_transform(documents)
-    similarities = cosine_similarity(vectorizer.transform([question_text]), matrix)[0]
-    lexical = [ids[i] for i in similarities.argsort()[::-1][:candidate_count] if similarities[i] > 0]
+        ids, documents = data["ids"], data["documents"]
+        candidate_count = min(top_k * 4, len(ids))
+        vectorizer, matrix = _lexical_index(tuple(documents))
+        lexical = []
+        if vectorizer is not None:
+            similarities = cosine_similarity(vectorizer.transform([question_text]), matrix)[0]
+            lexical = [
+                ids[i] for i in (-similarities).argsort(kind="stable")[:candidate_count]
+                if similarities[i] > 0
+            ]
 
-    if model is None:
-        model = get_embedding_model()
-    embedding = model.encode(
-        question_text, convert_to_numpy=True, normalize_embeddings=True,
-    )
-    matches = collection.query(
-        query_embeddings=[list(map(float, embedding))], where=where, n_results=candidate_count,
-        include=["distances"] if max_distance is not None else [],
-    )
+        embedding_model = model if model is not None else get_embedding_model()
+        embedding = embedding_model.encode(
+            question_text, convert_to_numpy=True, normalize_embeddings=True,
+        )
+        matches = collection.query(
+            query_embeddings=[list(map(float, embedding))], where=where, n_results=candidate_count,
+            include=["distances"] if max_distance is not None else [],
+        )
     semantic = matches["ids"][0]
     if max_distance is not None:
         semantic = [chunk_id for chunk_id, distance in zip(semantic, matches["distances"][0], strict=True)
@@ -168,9 +188,9 @@ def hybrid_search(
     fragments = {
         chunk_id: {"chunk_id": chunk_id, "text": text, "metadata": deserialize_metadata(metadata),
                    "rrf_score": scores.get(chunk_id)}
-        for chunk_id, text, metadata in zip(ids, documents, data["metadatas"])
+        for chunk_id, text, metadata in zip(ids, documents, data["metadatas"], strict=True)
     }
-    ranking = sorted(scores, key=scores.get, reverse=True)
+    ranking = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
     return _select_fragments(fragments, ranking, extract_refs(question_text), top_k)
 
 

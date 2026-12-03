@@ -32,7 +32,7 @@ void main() {
     tester,
   ) async {
     _pantallaMovil(tester);
-    const chat = {'id': 4, 'titulo': null};
+    const chat = {'id': 4, 'title': null};
     var chatCreado = false;
     final api = AveriaApi(
       destino: Uri.https('averia.test'),
@@ -47,38 +47,38 @@ void main() {
             expect(jsonDecode(peticion.body)['email'], 'taller@example.com');
             datos = {
               'token': 'token-de-prueba',
-              'usuario': {
+              'user': {
                 'id': 1,
-                'nombre': 'Ana',
+                'name': 'Ana',
                 'email': 'taller@example.com',
-                'rol': 'tecnico',
+                'role': 'technician',
               },
             };
-          case 'GET /api/conversaciones':
+          case 'GET /api/conversations':
             datos = chatCreado ? [chat] : [];
-          case 'POST /api/conversaciones':
+          case 'POST /api/conversations':
             chatCreado = true;
             datos = chat;
-          case 'POST /api/conversaciones/4/mensajes':
+          case 'POST /api/conversations/4/messages':
             expect(
-              jsonDecode(peticion.body)['pregunta'],
+              jsonDecode(peticion.body)['content'],
               '¿Qué indica HTM-0142?',
             );
             datos = {
-              'usuario': {
+              'user_message': {
                 'id': 10,
-                'rol': 'usuario',
-                'contenido': '¿Qué indica HTM-0142?',
+                'sender': 'user',
+                'content': '¿Qué indica HTM-0142?',
               },
-              'asistente': {
+              'assistant_message': {
                 'id': 11,
-                'rol': 'asistente',
-                'contenido': 'Consulta la entrada de diagnóstico.',
-                'fuentes': [
+                'sender': 'assistant',
+                'content': 'Consulta la entrada de diagnóstico.',
+                'sources': [
                   {
                     'doc_code': 'DOC-5',
-                    'pagina': 7,
-                    'texto': 'Entrada de diagnóstico',
+                    'page_start': 7,
+                    'excerpt': 'Entrada de diagnóstico',
                   },
                 ],
               },

@@ -103,14 +103,17 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _nuevo() async {
-    final filtros = await showDialog<(String?, String?)>(
+    final filtros = await showDialog<String>(
       context: context,
       builder: (_) => const FiltrosChat(),
     );
     if (filtros == null || !mounted || _ocupado) return;
     setState(() => _ocupado = true);
     try {
-      final chat = await _api.crearChat(_sesion, filtros.$1, filtros.$2);
+      final chat = await _api.crearChat(
+        _sesion,
+        filtros.isEmpty ? null : filtros,
+      );
       if (!mounted) return;
       _texto.clear();
       setState(() {
@@ -141,7 +144,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     try {
       if (_id == null) {
-        final nuevo = await _api.crearChat(_sesion, null, null);
+        final nuevo = await _api.crearChat(_sesion, null);
         if (!mounted) return;
         setState(() => _chat = nuevo);
       }
@@ -150,8 +153,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _texto.clear();
       setState(
         () => _mensajes.addAll([
-          turno['usuario'] as Datos,
-          turno['asistente'] as Datos,
+          turno['user_message'] as Datos,
+          turno['assistant_message'] as Datos,
         ]),
       );
     } on ErrorApi catch (e) {
@@ -162,7 +165,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (!mounted) return;
           if (guardados
               .skip(anteriores)
-              .any((m) => m['rol'] == 'usuario' && m['contenido'] == texto)) {
+              .any((m) => m['sender'] == 'user' && m['content'] == texto)) {
             _texto.clear();
           }
           setState(() => _mensajes = guardados);
@@ -192,7 +195,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (titulo == null || !mounted) return;
       setState(() => _ocupado = true);
       try {
-        final chat = await _api.cambiarChat(_sesion, id, {'titulo': titulo});
+        final chat = await _api.cambiarChat(_sesion, id, {'title': titulo});
         if (mounted) setState(() => _chat = chat);
       } on ErrorApi catch (e) {
         _error(e);
@@ -213,7 +216,7 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => _ocupado = true);
       try {
         if (archivar) {
-          await _api.cambiarChat(_sesion, id, {'archivada': true});
+          await _api.cambiarChat(_sesion, id, {'is_archived': true});
         } else {
           await _api.borrarChat(_sesion, id);
         }
@@ -238,7 +241,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _votando.add(id));
     try {
       await _api.feedback(_sesion, id, util);
-      if (mounted) setState(() => mensaje['util'] = util);
+      if (mounted) setState(() => mensaje['is_useful'] = util);
     } on ErrorApi catch (e) {
       _error(e);
     } finally {
@@ -345,8 +348,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ListTile(
                       title: Text(tituloChat(_chat!)),
                       subtitle: Text(
-                        "${_chat!['version_sistema'] ?? 'Todas las versiones'} · "
-                        "${_chat!['subsistema'] ?? 'Todos los circuitos'}",
+                        "${_chat!['vehicle_version'] ?? 'Todas las versiones'}",
                       ),
                       trailing: PopupMenuButton<String>(
                         tooltip: 'Opciones de conversación',
@@ -465,7 +467,6 @@ class FiltrosChat extends StatefulWidget {
 
 class _FiltrosChatState extends State<FiltrosChat> {
   String _version = '';
-  String _circuito = '';
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -485,18 +486,6 @@ class _FiltrosChatState extends State<FiltrosChat> {
           ],
           onChanged: (valor) => setState(() => _version = valor!),
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _circuito,
-          decoration: const InputDecoration(labelText: 'Circuito'),
-          items: const [
-            DropdownMenuItem(value: '', child: Text('Todos')),
-            DropdownMenuItem(value: 'CIR-01', child: Text('CIR-01')),
-            DropdownMenuItem(value: 'CIR-02', child: Text('CIR-02')),
-            DropdownMenuItem(value: 'CIR-03', child: Text('CIR-03')),
-          ],
-          onChanged: (valor) => setState(() => _circuito = valor!),
-        ),
       ],
     ),
     actions: [
@@ -505,10 +494,7 @@ class _FiltrosChatState extends State<FiltrosChat> {
         child: const Text('Cancelar'),
       ),
       FilledButton(
-        onPressed: () => Navigator.pop(context, (
-          _version.isEmpty ? null : _version,
-          _circuito.isEmpty ? null : _circuito,
-        )),
+        onPressed: () => Navigator.pop(context, _version),
         child: const Text('Crear conversación'),
       ),
     ],

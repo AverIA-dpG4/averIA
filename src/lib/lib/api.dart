@@ -19,7 +19,7 @@ class Sesion {
   final String token;
   final Datos usuario;
 
-  bool get esAdmin => usuario['rol'] == 'admin';
+  bool get esAdmin => usuario['role'] == 'admin';
 }
 
 class AveriaApi {
@@ -83,7 +83,7 @@ class AveriaApi {
           throw const ErrorApi(413, 'El PDF no puede superar los 20 MiB.');
         }
         subida.files.add(
-          await http.MultipartFile.fromPath('archivo', archivo.path),
+          await http.MultipartFile.fromPath('file', archivo.path),
         );
       } on FileSystemException {
         throw const ErrorApi(0, 'No se pudo leer el PDF seleccionado.');
@@ -145,8 +145,8 @@ class AveriaApi {
   Future<void> registrar(String nombre, String email, String password) =>
       _peticion(
         'POST',
-        '/registro',
-        datos: {'nombre': nombre, 'email': email, 'password': password},
+        '/register',
+        datos: {'name': nombre, 'email': email, 'password': password},
       );
 
   Future<Sesion> entrar(String email, String password) async {
@@ -155,7 +155,7 @@ class AveriaApi {
       '/login',
       datos: {'email': email, 'password': password},
     );
-    return Sesion(datos['token'] as String, datos['usuario'] as Datos);
+    return Sesion(datos['token'] as String, datos['user'] as Datos);
   }
 
   Future<void> salir(Sesion sesion) =>
@@ -167,32 +167,29 @@ class AveriaApi {
   }) async => List<Datos>.from(
     await _peticion(
       'GET',
-      auditoria ? '/admin/conversaciones' : '/conversaciones',
+      auditoria ? '/admin/conversations' : '/conversations',
       sesion: sesion,
     ) as List,
   );
 
-  Future<Datos> crearChat(
-    Sesion sesion,
-    String? version,
-    String? subsistema,
-  ) async => await _peticion(
-    'POST',
-    '/conversaciones',
-    sesion: sesion,
-    datos: {'version_sistema': version, 'subsistema': subsistema},
-  ) as Datos;
+  Future<Datos> crearChat(Sesion sesion, String? version) async =>
+      await _peticion(
+        'POST',
+        '/conversations',
+        sesion: sesion,
+        datos: {'vehicle_version': version},
+      ) as Datos;
 
   Future<Datos> cambiarChat(Sesion sesion, int id, Datos cambios) async =>
       await _peticion(
         'PATCH',
-        '/conversaciones/$id',
+        '/conversations/$id',
         sesion: sesion,
         datos: cambios,
       ) as Datos;
 
   Future<void> borrarChat(Sesion sesion, int id) =>
-      _peticion('DELETE', '/conversaciones/$id', sesion: sesion);
+      _peticion('DELETE', '/conversations/$id', sesion: sesion);
 
   Future<List<Datos>> mensajes(
     Sesion sesion,
@@ -201,7 +198,7 @@ class AveriaApi {
   }) async => List<Datos>.from(
     await _peticion(
       'GET',
-      '${auditoria ? '/admin' : ''}/conversaciones/$id/mensajes',
+      '${auditoria ? '/admin' : ''}/conversations/$id/messages',
       sesion: sesion,
     ) as List,
   );
@@ -209,29 +206,29 @@ class AveriaApi {
   Future<Datos> preguntar(Sesion sesion, int id, String pregunta) async =>
       await _peticion(
         'POST',
-        '/conversaciones/$id/mensajes',
+        '/conversations/$id/messages',
         sesion: sesion,
-        datos: {'pregunta': pregunta},
+        datos: {'content': pregunta},
         segundos: 90,
       ) as Datos;
 
   Future<void> feedback(Sesion sesion, int id, bool util) => _peticion(
     'PUT',
-    '/mensajes/$id/feedback',
+    '/messages/$id/feedback',
     sesion: sesion,
-    datos: {'util': util},
+    datos: {'is_useful': util},
   );
 
   Future<List<Datos>> documentos(Sesion sesion) async => List<Datos>.from(
-    await _peticion('GET', '/admin/documentos', sesion: sesion) as List,
+    await _peticion('GET', '/admin/documents', sesion: sesion) as List,
   );
 
   Future<void> guardarPdf(Sesion sesion, File archivo, [String? id]) =>
       _peticion(
         id == null ? 'POST' : 'PUT',
         id == null
-            ? '/admin/documentos'
-            : '/admin/documentos/${Uri.encodeComponent(id)}',
+            ? '/admin/documents'
+            : '/admin/documents/${Uri.encodeComponent(id)}',
         sesion: sesion,
         archivo: archivo,
         segundos: 180,
@@ -239,7 +236,7 @@ class AveriaApi {
 
   Future<void> borrarPdf(Sesion sesion, String id) => _peticion(
     'DELETE',
-    '/admin/documentos/${Uri.encodeComponent(id)}',
+    '/admin/documents/${Uri.encodeComponent(id)}',
     sesion: sesion,
   );
 }
