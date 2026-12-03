@@ -25,4 +25,4 @@ RUN useradd --create-home --uid 10001 averia \
     && install -d -o averia -g averia /state /cache/huggingface
 USER averia
 EXPOSE 8002
-CMD ["sh", "-c", "python -m src.main indexar --si-falta && exec python -m uvicorn src.api:app --host 0.0.0.0 --port 8002 --workers 1"]
+CMD ["sh", "-c", "python -m src.main index --if-needed && exec python -m uvicorn src.api:app --host 0.0.0.0 --port 8002 --workers 1"]

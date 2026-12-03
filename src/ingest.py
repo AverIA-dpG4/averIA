@@ -39,10 +39,10 @@ class PDFIngestor:
         text = text.replace("<br>", " ")
         lines = []
         for line in text.splitlines():
-            encabezado = re.sub(r"</?u>|^#{1,6}\s+|\*\*", "", line).strip()
+            heading = re.sub(r"</?u>|^#{1,6}\s+|\*\*", "", line).strip()
             if re.match(
                 r"^(?:ThermoDrive HTM-240\s*[—–-]\s*)?DOCUMENTACI[OÓ]N SINT[EÉ]TICA\b",
-                encabezado, re.I,
+                heading, re.I,
             ):
                 continue  # Aviso que el extractor puede devolver como encabezado.
             line = self._fix_heading(line)

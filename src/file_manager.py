@@ -224,11 +224,11 @@ def add_document(file, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_DIR
     if from_path:
         return result
     return {
-        "nombre": path.name,
-        "ruta": result["source_file"],
-        "formato": "pdf",
+        "name": path.name,
+        "path": result["source_file"],
+        "format": "pdf",
         "chunks": result["chunk_count"],
-        "estado": "indexado",
+        "status": "indexed",
         **result,
     }
 
@@ -241,7 +241,7 @@ def process_files(files, db_path=DB_PATH, *, raw_dir=None, storage_dir=STORAGE_D
             results.append(add_document(file, db_path, raw_dir=raw_dir, storage_dir=storage_dir))
         except Exception as error:
             name = Path(file).name if isinstance(file, (str, PathLike)) else file.name
-            results.append({"nombre": name, "estado": "error", "motivo": str(error)})
+            results.append({"name": name, "status": "error", "reason": str(error)})
     return results
 
 

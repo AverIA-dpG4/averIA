@@ -1,78 +1,85 @@
-"""Tests del esquema SQLite de la aplicación."""
+"""Test SQLite schema creation and constraints."""
+
 import sqlite3
+from contextlib import closing
 
 import pytest
 
-from src.database.db import PROYECTO, conectar, crear, ruta_por_defecto
+from src.config import PROJECT_ROOT
+from src.database.db import connect, get_default_db_path, initialize_database
 
-TABLAS = {"usuario", "sesion", "conversacion", "mensaje", "fuente", "feedback"}
+TABLES = {"users", "sessions", "conversations", "messages", "sources", "feedback"}
 
 
 @pytest.fixture
-def bd(tmp_path):
-    ruta = crear(tmp_path / "averia.db")
-    with conectar(ruta) as conexion:
-        conexion.execute("INSERT INTO usuario (email, nombre, password_hash) VALUES ('a@b.es', 'Ana', 'x')")
-        conexion.execute("INSERT INTO conversacion (usuario_id, version_sistema) VALUES (1, 'V2.0')")
-        conexion.execute("INSERT INTO mensaje (conversacion_id, rol, contenido) VALUES (1, 'usuario', '¿HTM-0142?')")
-        conexion.execute(
-            "INSERT INTO mensaje (conversacion_id, rol, contenido, modelo, latencia_ms, creado_en) "
-            "VALUES (1, 'asistente', 'Respuesta', 'llm', 120, '2030-01-01T00:00:00Z')"
+def database(tmp_path):
+    path = initialize_database(tmp_path / "averia.db")
+    with closing(connect(path)) as connection, connection:
+        connection.execute("INSERT INTO users (email, name, password_hash) VALUES ('a@b.es', 'Ana', 'x')")
+        connection.execute("INSERT INTO conversations (user_id, vehicle_version) VALUES (1, 'V2.0')")
+        connection.execute(
+            "INSERT INTO messages (conversation_id, sender, content) VALUES (1, 'user', '¿HTM-0142?')"
         )
-    yield conexion
-    conexion.close()
+        connection.execute(
+            "INSERT INTO messages (conversation_id, sender, content, reply_to_message_id, model, latency_ms, created_at) "
+            "VALUES (1, 'assistant', 'Respuesta', 1, 'llm', 120, '2030-01-01T00:00:00Z')"
+        )
+        yield connection
 
 
-def test_crea_todas_las_tablas_y_es_idempotente(tmp_path):
-    ruta = crear(tmp_path / "averia.db")
-    crear(ruta)
-    with conectar(ruta) as conexion:
-        tablas = {f["name"] for f in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert TABLAS <= tablas
+def test_initialize_database_is_idempotent(tmp_path):
+    path = initialize_database(tmp_path / "averia.db")
+    initialize_database(path)
+    with closing(connect(path)) as connection:
+        tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert TABLES <= tables
 
 
-def test_claves_foraneas_activas(bd):
+def test_foreign_keys_are_enforced(database):
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO conversacion (usuario_id) VALUES (99)")
+        database.execute("INSERT INTO conversations (user_id) VALUES (99)")
 
 
-def test_borrar_conversacion_borra_mensajes_fuentes_y_feedback(bd):
-    bd.execute("INSERT INTO fuente (mensaje_id, chunk_id, doc_code, pagina, orden) VALUES (2, 'c1', 'HTM240-DTC-001', 3, 1)")
-    bd.execute("INSERT INTO feedback (mensaje_id, util) VALUES (2, 1)")
-    bd.execute("DELETE FROM conversacion WHERE id = 1")
-    for tabla in ("mensaje", "fuente", "feedback"):
-        assert bd.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0] == 0
+def test_deleting_conversation_cascades_to_messages_sources_and_feedback(database):
+    database.execute(
+        "INSERT INTO sources (message_id, chunk_id, doc_code, page_start, position) "
+        "VALUES (2, 'c1', 'HTM240-DTC-001', 3, 1)"
+    )
+    database.execute("INSERT INTO feedback (message_id, is_useful) VALUES (2, 1)")
+    database.execute("DELETE FROM conversations WHERE id = 1")
+    for table in ("messages", "sources", "feedback"):
+        assert database.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
-def test_fuentes_y_feedback_solo_en_respuestas(bd):
+def test_sources_and_feedback_only_attach_to_assistant_messages(database):
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO fuente (mensaje_id, chunk_id, doc_code, orden) VALUES (1, 'c1', 'HTM240-DTC-001', 1)")
+        database.execute("INSERT INTO sources (message_id, chunk_id, doc_code, position) VALUES (1, 'c1', 'HTM240-DTC-001', 1)")
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO feedback (mensaje_id, util) VALUES (1, 0)")
+        database.execute("INSERT INTO feedback (message_id, is_useful) VALUES (1, 0)")
 
 
-def test_valores_no_permitidos(bd):
+def test_rejects_invalid_values(database):
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO conversacion (usuario_id, version_sistema) VALUES (1, 'V3.0')")
+        database.execute("INSERT INTO conversations (user_id, vehicle_version) VALUES (1, 'V3.0')")
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO conversacion (usuario_id, borrado) VALUES (1, 2)")
+        database.execute("INSERT INTO conversations (user_id, is_deleted) VALUES (1, 2)")
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO usuario (email, nombre, password_hash) VALUES ('A@B.es', 'Otra', 'y')")
+        database.execute("INSERT INTO users (email, name, password_hash) VALUES ('A@B.es', 'Otra', 'y')")
     with pytest.raises(sqlite3.IntegrityError):
-        bd.execute("INSERT INTO mensaje (conversacion_id, rol, contenido, modelo) VALUES (1, 'usuario', 'x', 'llm')")
+        database.execute("INSERT INTO messages (conversation_id, sender, content, model) VALUES (1, 'user', 'x', 'llm')")
 
 
-def test_nuevo_mensaje_actualiza_la_conversacion(bd):
-    assert bd.execute("SELECT actualizada_en FROM conversacion").fetchone()[0] == "2030-01-01T00:00:00Z"
+def test_new_message_updates_conversation_activity(database):
+    assert database.execute("SELECT last_activity_at FROM conversations").fetchone()[0] == "2030-01-01T00:00:00Z"
 
 
-def test_ruta_por_defecto_no_depende_de_la_carpeta_actual(tmp_path, monkeypatch):
+def test_default_database_path_is_independent_of_working_directory(tmp_path, monkeypatch):
     monkeypatch.delenv("AVERIA_DB", raising=False)
     monkeypatch.chdir(tmp_path)
-    assert ruta_por_defecto() == PROYECTO / "data" / "app" / "averia.db"
-    assert (PROYECTO / "src" / "database" / "db.py").exists()
+    assert get_default_db_path() == PROJECT_ROOT / "data" / "app" / "averia.db"
+    assert (PROJECT_ROOT / "src" / "database" / "db.py").exists()
 
 
-def test_ruta_configurable_con_variable_de_entorno(tmp_path, monkeypatch):
-    monkeypatch.setenv("AVERIA_DB", str(tmp_path / "servidor.db"))
-    assert ruta_por_defecto() == tmp_path / "servidor.db"
+def test_database_path_can_be_configured_through_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("AVERIA_DB", str(tmp_path / "server.db"))
+    assert get_default_db_path() == tmp_path / "server.db"

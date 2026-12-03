@@ -13,24 +13,24 @@ pregunta;respuesta_esperada
 ¿...?;...
 ```
 
-Si lo editas en Excel, guárdalo como **CSV UTF-8** para no perder las tildes. Hay un ejemplo en `data/evaluation/ejemplo_simulado.csv`.
+Si lo editas en Excel, guárdalo como **CSV UTF-8** para no perder las tildes. Hay un ejemplo en `data/evaluation/example_simulated.csv`.
 
 ## 2. Ejecutar
 
 ```bash
-.venv\Scripts\python.exe -m src.evaluation.evaluar ejecutar data\evaluation\ejemplo_simulado.csv
+.venv\Scripts\python.exe -m src.evaluation.evaluate run data\evaluation\example_simulated.csv
 ```
 
-Crea `results/<fecha-hora>-<aleatorio>/resultados.csv` con las columnas `pregunta;respuesta_esperada;respuesta_obtenida;error;correcta`. Cada ejecución va a una carpeta nueva; las simuladas terminan en `_simulado`. Si una pregunta falla, el error se anota, `correcta` queda en `no` y se sigue con las demás.
+Crea `results/<fecha-hora>-<aleatorio>/results.csv` con las columnas `pregunta;respuesta_esperada;respuesta_obtenida;error;correcta`. Cada ejecución va a una carpeta nueva; las simuladas terminan en `_simulated`. Si una pregunta falla, el error se anota, `correcta` queda en `no` y se sigue con las demás.
 
 ## 3. Revisar
 
-Abre `resultados.csv` y rellena `correcta` con `si` o `no` comparando la respuesta obtenida con la esperada. Lo que dejes vacío cuenta como pendiente.
+Abre `results.csv` y rellena `correcta` con `si` o `no` comparando la respuesta obtenida con la esperada. Lo que dejes vacío cuenta como pendiente.
 
 ## 4. Ver el resultado
 
 ```bash
-.venv\Scripts\python.exe -m src.evaluation.evaluar resumen results\<carpeta>\resultados.csv
+.venv\Scripts\python.exe -m src.evaluation.evaluate summary results\<carpeta>\results.csv
 ```
 
 Muestra las correctas sobre las revisadas, las incorrectas (indicando cuántas se deben a errores de ejecución) y las pendientes.
@@ -40,8 +40,8 @@ Muestra las correctas sobre las revisadas, las incorrectas (indicando cuántas s
 Construye el índice y selecciona el adaptador que devuelve los pasajes citados. La revisión manual comprueba si esos pasajes contienen la evidencia esperada.
 
 ```bash
-python -m src.main indexar
-python -m src.evaluation.evaluar ejecutar src/test/csv/PreguntasRespuestas.csv --adaptador src.search:ask
+python -m src.main index
+python -m src.evaluation.evaluate run src/test/csv/questions_and_answers.csv --adapter src.search:ask
 ```
 
 El texto de los errores se guarda tal cual, así que no incluyas claves en los mensajes de excepción.

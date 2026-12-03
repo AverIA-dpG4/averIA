@@ -265,12 +265,12 @@ def test_upload_batch_rejects_whole_pdf_with_unsupported_document(documents):
         upload("MANUAL.pdf", OTHER_CONTENT),
         upload("version-igual.pdf", BASE_CONTENT),
     ], **paths)
-    assert [r["estado"] for r in results] == ["error", "error", "error", "indexado", "error", "error"]
-    assert "BOL-040" in results[0]["motivo"]
-    assert "MAN-004" in results[1]["motivo"]
-    assert "Ya existe un PDF" in results[4]["motivo"]
-    assert "debe ser superior" in results[5]["motivo"]
-    assert list(paths["storage_dir"].rglob("*.pdf")) == [Path(results[3]["ruta"])]
+    assert [r["status"] for r in results] == ["error", "error", "error", "indexed", "error", "error"]
+    assert "BOL-040" in results[0]["reason"]
+    assert "MAN-004" in results[1]["reason"]
+    assert "Ya existe un PDF" in results[4]["reason"]
+    assert "debe ser superior" in results[5]["reason"]
+    assert list(paths["storage_dir"].rglob("*.pdf")) == [Path(results[3]["path"])]
 
 
 def test_deletion_restores_highest_remaining_version(documents):

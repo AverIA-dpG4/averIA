@@ -203,12 +203,12 @@ def _find_sources(
 
     sources = []
     for result in results:
-        source = result["fuente"]
+        source = result["source"]
         sources.append({
             "chunk_id": source["chunk_id"],
             "doc_code": source["doc_code"],
-            "page_start": source["pagina"],
-            "page_end": source["pagina_fin"],
+            "page_start": source["page_start"],
+            "page_end": source["page_end"],
             "excerpt": result["text"],
             "score": source["score"],
         })

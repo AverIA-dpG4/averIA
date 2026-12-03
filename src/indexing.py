@@ -19,14 +19,14 @@ def open_index(db_path, *, create=False):
 
     path = Path(db_path).expanduser().resolve()
     if not create and not path.is_dir():
-        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `index`.")
     client = chromadb.PersistentClient(path=str(path))
     if create:
         return client.get_or_create_collection(
             name=COLLECTION_NAME, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None,
         )
     if not any(collection.name == COLLECTION_NAME for collection in client.list_collections()):
-        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `indexar`.")
+        raise IndexNotFoundError("No existe el índice documental. Ejecuta primero `index`.")
     return client.get_collection(name=COLLECTION_NAME, embedding_function=None)
 
 

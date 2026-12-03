@@ -83,13 +83,13 @@ def create_generic_chunks(pages, pdf_path):
     splitter = RecursiveCharacterTextSplitter(chunk_size=MAX_CHARS, chunk_overlap=CHUNK_OVERLAP)
     chunks = []
     for page in pages:
-        numero = page["page_number"]
-        for i, texto in enumerate(splitter.split_text(page["text"]), start=1):
-            unidad = f"p{numero}::{i}"
+        page_number = page["page_number"]
+        for i, text in enumerate(splitter.split_text(page["text"]), start=1):
+            unit = f"p{page_number}::{i}"
             chunks.append({
-                "chunk_id": unidad,
-                "text": texto,
-                "embedding_text": f"{pdf_path.stem}\n{texto}",
+                "chunk_id": unit,
+                "text": text,
+                "embedding_text": f"{pdf_path.stem}\n{text}",
                 "metadata": {
                     "doc_id": str(pdf_path),
                     "doc_type": "generico",
@@ -97,12 +97,12 @@ def create_generic_chunks(pages, pdf_path):
                     "status": "current",
                     "applicable_versions": list(ALL_VERSIONS),
                     "unit_type": "page",
-                    "unit_id": unidad,
-                    "citation": f"{pdf_path.name}, pág. {numero}",
+                    "unit_id": unit,
+                    "citation": f"{pdf_path.name}, pág. {page_number}",
                     "source_file": str(pdf_path),
-                    "page_start": numero,
-                    "page_end": numero,
-                    "refs": extract_refs(texto),
+                    "page_start": page_number,
+                    "page_end": page_number,
+                    "refs": extract_refs(text),
                 },
             })
     return chunks
@@ -126,9 +126,9 @@ def index_chunks(chunks, db_path=DB_PATH, *, progress=False):
     embeddings = embed_chunks(chunks, show_progress=progress)
     collection = open_index(db_path, create=True)
     # Solo retirar fragmentos antiguos de los PDF que se están indexando.
-    anteriores = set()
+    previous_ids = set()
     for source in {chunk["metadata"]["source_file"] for chunk in chunks}:
-        anteriores.update(collection.get(where={"source_file": source}, include=[])["ids"])
+        previous_ids.update(collection.get(where={"source_file": source}, include=[])["ids"])
     metadatas = [serialize_metadata(chunk["metadata"]) for chunk in chunks]
     original = PDF_PATH.resolve()
     original_rows = [meta for meta in metadatas if meta["source_file"] == str(original)]
@@ -148,9 +148,9 @@ def index_chunks(chunks, db_path=DB_PATH, *, progress=False):
         embeddings=embeddings,
         metadatas=metadatas,
     )
-    obsoletos = anteriores.difference(ids)
-    if obsoletos:
-        collection.delete(ids=sorted(obsoletos))
+    obsolete_ids = previous_ids.difference(ids)
+    if obsolete_ids:
+        collection.delete(ids=sorted(obsolete_ids))
     return len(ids)
 
 

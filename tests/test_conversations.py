@@ -1,119 +1,142 @@
-"""Tests de conversaciones, mensajes, fuentes y valoraciones."""
+"""Test conversation persistence, history and feedback."""
+
 import sqlite3
+from contextlib import closing
 
 import pytest
 
 from src.database.conversations import (
-    archivar_conversacion, borrar_conversacion, crear_conversacion, guardar_pregunta,
-    guardar_respuesta, historial, listar_conversaciones, listar_todas_las_conversaciones, valorar_respuesta,
+    create_conversation,
+    get_admin_history,
+    get_history,
+    list_all_conversations,
+    list_conversations,
+    rate_response,
+    save_assistant_response,
+    save_user_message,
+    update_conversation,
 )
-from src.database.db import conectar, crear
-from src.database.users import crear_usuario
+from src.database.db import connect, initialize_database
+from src.database.users import create_user
 
-FUENTES = [
-    {"chunk_id": "HTM240-MAN-001::4", "doc_code": "HTM240-MAN-001", "pagina": 4, "score": 0.91},
+SOURCES = [
+    {"chunk_id": "HTM240-MAN-001::4", "doc_code": "HTM240-MAN-001", "page_start": 4, "score": 0.91},
     {"chunk_id": "HTM240-CAT-001::CMP-08", "doc_code": "HTM240-CAT-001"},
 ]
 
 
 @pytest.fixture
-def ruta(tmp_path):
-    ruta = crear(tmp_path / "averia.db")
-    crear_usuario("ana@taller.es", "Ana", "x", ruta=ruta)
-    crear_usuario("luis@taller.es", "Luis", "x", ruta=ruta)
-    return ruta
+def path(tmp_path):
+    path = initialize_database(tmp_path / "averia.db")
+    create_user("ana@taller.es", "Ana", "secreta123", path=path)
+    create_user("luis@taller.es", "Luis", "secreta456", role="admin", path=path)
+    return path
 
 
-def test_pregunta_y_respuesta_con_fuentes_en_el_historial(ruta):
-    chat = crear_conversacion(1, "V2.0", ruta=ruta)
-    guardar_pregunta(chat, "¿A qué temperatura abre el termostato?", ruta=ruta)
-    respuesta = guardar_respuesta(chat, "A 92 °C ± 2 °C.", FUENTES, "llm", 1840, ruta=ruta)
+def test_history_keeps_reply_and_its_sources(path):
+    chat = create_conversation(1, vehicle_version="V2.0", path=path)
+    question = save_user_message(chat, 1, "¿A qué temperatura abre el termostato?", path=path)
+    reply = save_assistant_response(
+        chat, 1, question["id"], "A 92 °C ± 2 °C.", sources=SOURCES, model="llm", latency_ms=1840, path=path,
+    )
 
-    pregunta, contestacion = historial(chat, ruta=ruta)
-    assert pregunta["rol"] == "usuario" and "fuentes" not in pregunta
-    assert contestacion["id"] == respuesta and contestacion["latencia_ms"] == 1840
-    assert [f["doc_code"] for f in contestacion["fuentes"]] == ["HTM240-MAN-001", "HTM240-CAT-001"]
-    assert contestacion["fuentes"][1] == {"chunk_id": "HTM240-CAT-001::CMP-08", "doc_code": "HTM240-CAT-001", "pagina": None, "score": None}
-
-
-def test_respuesta_con_error_y_sin_fuentes(ruta):
-    chat = crear_conversacion(1, ruta=ruta)
-    guardar_respuesta(chat, "", [], "llm", 30000, error="TimeoutError", ruta=ruta)
-    assert historial(chat, ruta=ruta)[0]["fuentes"] == []
-    assert historial(chat, ruta=ruta)[0]["error"] == "TimeoutError"
+    first, second = get_history(chat, user_id=1, path=path)
+    assert first["sender"] == "user" and "sources" not in first
+    assert second["id"] == reply["id"] and second["latency_ms"] == 1840
+    assert second["reply_to_message_id"] == first["id"]
+    assert [source["doc_code"] for source in second["sources"]] == ["HTM240-MAN-001", "HTM240-CAT-001"]
+    assert second["sources"][1] == {
+        **SOURCES[1], "page_start": None, "page_end": None, "excerpt": None, "score": None, "position": 2,
+    }
 
 
-def test_si_falla_una_fuente_no_se_guarda_la_respuesta(ruta):
-    chat = crear_conversacion(1, ruta=ruta)
+def test_failed_reply_is_saved_without_sources(path):
+    chat = create_conversation(1, path=path)
+    question = save_user_message(chat, 1, "¿Qué ocurre?", path=path)
+    save_assistant_response(
+        chat, 1, question["id"], "", model="llm", latency_ms=30000, error="provider_timeout", path=path,
+    )
+    _, reply = get_history(chat, user_id=1, path=path)
+    assert reply["sources"] == []
+    assert reply["error"] == "provider_timeout"
+
+
+def test_failed_source_insert_rolls_back_the_reply_and_keeps_the_question(path):
+    chat = create_conversation(1, path=path)
+    question = save_user_message(chat, 1, "¿Qué ocurre?", path=path)
     with pytest.raises(KeyError):
-        guardar_respuesta(chat, "texto", [{"chunk_id": "c1"}], "llm", 10, ruta=ruta)  # falta doc_code
-    assert historial(chat, ruta=ruta) == []
+        save_assistant_response(chat, 1, question["id"], "Texto", sources=[{"chunk_id": "c1"}], path=path)
+    assert get_history(chat, user_id=1, path=path) == [question]
 
 
-def test_lista_solo_los_chats_visibles_del_usuario_por_actividad(ruta):
-    antiguo = crear_conversacion(1, titulo="antiguo", ruta=ruta)
-    reciente = crear_conversacion(1, titulo="reciente", ruta=ruta)
-    archivado = crear_conversacion(1, ruta=ruta)
-    borrado = crear_conversacion(1, ruta=ruta)
-    crear_conversacion(2, titulo="de Luis", ruta=ruta)
-    archivar_conversacion(archivado, ruta=ruta)
-    borrar_conversacion(borrado, ruta=ruta)
-    with conectar(ruta) as db:
-        db.execute("UPDATE conversacion SET actualizada_en = '2026-01-01T00:00:00Z' WHERE id = ?", (antiguo,))
-        db.execute("UPDATE conversacion SET actualizada_en = '2026-06-01T00:00:00Z' WHERE id = ?", (reciente,))
-    assert [c["titulo"] for c in listar_conversaciones(1, ruta=ruta)] == ["reciente", "antiguo"]
+def test_lists_only_visible_chats_for_the_owner_and_sorts_by_activity(path):
+    older = create_conversation(1, title="antiguo", path=path)
+    newer = create_conversation(1, title="reciente", path=path)
+    archived = create_conversation(1, path=path)
+    deleted = create_conversation(1, path=path)
+    create_conversation(2, title="de Luis", path=path)
+    update_conversation(archived, 1, is_archived=True, path=path)
+    update_conversation(deleted, 1, is_deleted=True, path=path)
+    with closing(connect(path)) as db, db:
+        db.executemany(
+            "UPDATE conversations SET last_activity_at = ? WHERE id = ?",
+            [("2000-01-01T00:00:00Z", older), ("2000-06-01T00:00:00Z", newer)],
+        )
+    assert [chat["title"] for chat in list_conversations(1, path=path)] == ["reciente", "antiguo"]
 
-    guardar_pregunta(antiguo, "nueva pregunta", ruta=ruta)  # el trigger lo sube arriba
-    assert [c["titulo"] for c in listar_conversaciones(1, ruta=ruta)] == ["antiguo", "reciente"]
-
-
-def test_borrar_conserva_los_mensajes(ruta):
-    chat = crear_conversacion(1, ruta=ruta)
-    guardar_pregunta(chat, "hola", ruta=ruta)
-    borrar_conversacion(chat, ruta=ruta)
-    assert listar_conversaciones(1, ruta=ruta) == []
-    assert len(historial(chat, ruta=ruta)) == 1
+    save_user_message(older, 1, "Nueva pregunta", path=path)
+    assert [chat["title"] for chat in list_conversations(1, path=path)] == ["antiguo", "reciente"]
 
 
-def test_el_administrador_ve_todas_incluidas_borradas(ruta):
-    de_ana = crear_conversacion(1, titulo="de Ana", ruta=ruta)
-    borrada = crear_conversacion(1, titulo="borrada", ruta=ruta)
-    crear_conversacion(2, titulo="de Luis", ruta=ruta)
-    borrar_conversacion(borrada, ruta=ruta)
-    guardar_pregunta(borrada, "pregunta antes de borrar", ruta=ruta)
-
-    todas = {c["titulo"]: c for c in listar_todas_las_conversaciones(ruta=ruta)}
-    assert set(todas) == {"de Ana", "borrada", "de Luis"}
-    assert todas["borrada"]["borrado"] == 1 and todas["de Luis"]["email"] == "luis@taller.es"
-    assert historial(borrada, ruta=ruta)[0]["contenido"] == "pregunta antes de borrar"
-    assert [c["id"] for c in listar_conversaciones(1, ruta=ruta)] == [de_ana]
+def test_soft_delete_hides_the_chat_and_keeps_messages_for_audit(path):
+    chat = create_conversation(1, path=path)
+    save_user_message(chat, 1, "Hola", path=path)
+    update_conversation(chat, 1, is_deleted=True, path=path)
+    assert list_conversations(1, path=path) == []
+    assert get_history(chat, user_id=1, path=path) is None
+    assert len(get_admin_history(chat, admin_id=2, path=path)) == 1
 
 
-def test_subsistema_de_la_conversacion(ruta):
-    chat = crear_conversacion(1, "V2.0", subsistema="CIR-02", ruta=ruta)
-    assert listar_conversaciones(1, ruta=ruta)[0]["subsistema"] == "CIR-02"
-    assert listar_todas_las_conversaciones(ruta=ruta)[0]["id"] == chat
-    crear_conversacion(1, ruta=ruta)  # sin subsistema: se busca en todos
+def test_admin_lists_all_conversations_including_deleted_chats(path):
+    visible = create_conversation(1, title="de Ana", path=path)
+    deleted = create_conversation(1, title="borrada", path=path)
+    create_conversation(2, title="de Luis", path=path)
+    save_user_message(deleted, 1, "Pregunta antes de borrar", path=path)
+    update_conversation(deleted, 1, is_deleted=True, path=path)
+
+    chats = {chat["title"]: chat for chat in list_all_conversations(2, path=path)}
+    assert set(chats) == {"de Ana", "borrada", "de Luis"}
+    assert chats["borrada"]["is_deleted"] == 1 and chats["de Luis"]["email"] == "luis@taller.es"
+    assert get_admin_history(deleted, admin_id=2, path=path)[0]["content"] == "Pregunta antes de borrar"
+    assert list_all_conversations(1, path=path) is None
+    assert [chat["id"] for chat in list_conversations(1, path=path)] == [visible]
+
+
+def test_vehicle_version_can_be_omitted_and_rejects_unknown_values(path):
+    known = create_conversation(1, vehicle_version="V2.0", path=path)
+    unspecified = create_conversation(1, path=path)
+    versions = {chat["id"]: chat["vehicle_version"] for chat in list_conversations(1, path=path)}
+    assert versions == {known: "V2.0", unspecified: None}
     with pytest.raises(sqlite3.IntegrityError):
-        crear_conversacion(1, subsistema="CIR-09", ruta=ruta)
+        create_conversation(1, vehicle_version="V3.0", path=path)
 
 
-def test_valorar_y_cambiar_valoracion(ruta):
-    chat = crear_conversacion(1, ruta=ruta)
-    respuesta = guardar_respuesta(chat, "r", FUENTES, "llm", 5, ruta=ruta)
-    valorar_respuesta(respuesta, True, ruta=ruta)
-    valorar_respuesta(respuesta, False, "versión antigua", ruta=ruta)
-    with conectar(ruta) as db:
-        assert [tuple(f) for f in db.execute("SELECT util, comentario FROM feedback")] == [(0, "versión antigua")]
+def test_feedback_can_be_updated(path):
+    chat = create_conversation(1, path=path)
+    question = save_user_message(chat, 1, "Hola", path=path)
+    reply = save_assistant_response(chat, 1, question["id"], "Respuesta", sources=SOURCES, path=path)
+    assert rate_response(reply["id"], 1, True, path=path)
+    assert rate_response(reply["id"], 1, False, comment="Versión antigua", path=path)
+    with closing(connect(path)) as db:
+        assert [tuple(row) for row in db.execute("SELECT is_useful, comment FROM feedback")] == [(0, "Versión antigua")]
 
 
-def test_no_se_valora_una_pregunta(ruta):
-    chat = crear_conversacion(1, ruta=ruta)
-    pregunta = guardar_pregunta(chat, "hola", ruta=ruta)
+def test_cannot_rate_a_user_message(path):
+    chat = create_conversation(1, path=path)
+    question = save_user_message(chat, 1, "Hola", path=path)
+    assert not rate_response(question["id"], 1, True, path=path)
+
+
+def test_cannot_create_a_conversation_for_an_unknown_user(path):
     with pytest.raises(sqlite3.IntegrityError):
-        valorar_respuesta(pregunta, True, ruta=ruta)
-
-
-def test_conversacion_de_usuario_inexistente(ruta):
-    with pytest.raises(sqlite3.IntegrityError):
-        crear_conversacion(99, ruta=ruta)
+        create_conversation(99, path=path)
