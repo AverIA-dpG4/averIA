@@ -19,7 +19,9 @@ RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.or
 
 COPY src/*.py ./src/
 COPY src/database/*.py src/database/schema.sql ./src/database/
+COPY src/evaluation/*.py ./src/evaluation/
 COPY data/raw/ ./data/raw/
+COPY data/evaluation/thermodrive_demo.json ./data/evaluation/
 
 RUN useradd --create-home --uid 10001 averia \
     && install -d -o averia -g averia /state /cache/huggingface
