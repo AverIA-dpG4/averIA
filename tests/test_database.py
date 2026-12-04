@@ -83,3 +83,24 @@ def test_default_database_path_is_independent_of_working_directory(tmp_path, mon
 def test_database_path_can_be_configured_through_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("AVERIA_DB", str(tmp_path / "server.db"))
     assert get_default_db_path() == tmp_path / "server.db"
+
+
+def test_schema_upgrade_preserves_earlier_messages(tmp_path):
+    from src.database.db import SCHEMA_PATH
+
+    path = tmp_path / "legacy.db"
+    old_schema = "\n".join(
+        line for line in SCHEMA_PATH.read_text(encoding="utf-8").splitlines()
+        if not line.strip().startswith("status              TEXT")
+    )
+    with connect(path) as connection:
+        connection.executescript(old_schema)
+        connection.execute("INSERT INTO users (id, name, email, password_hash) VALUES (1, 'Ana', 'ana@example.com', 'old')")
+        connection.execute("INSERT INTO conversations (id, user_id) VALUES (1, 1)")
+        connection.execute("INSERT INTO messages (conversation_id, sender, content) VALUES (1, 'user', 'V1.0')")
+
+    initialize_database(path)
+    initialize_database(path)
+    with connect(path) as connection:
+        row = connection.execute("SELECT content, status FROM messages").fetchone()
+        assert tuple(row) == ("V1.0", None)

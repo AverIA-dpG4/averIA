@@ -19,6 +19,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import file_manager
 from .auth_routes import AdminUser, CurrentUser, handle_validation_error, router as accounts_router
+from .chat_context import SearchTurn, resolve_question
 from .config import DB_PATH
 from .database import conversations
 from .database.db import get_default_db_path, initialize_database
@@ -191,11 +192,12 @@ def _public_document(file_id: str, chunk_count: int) -> DocumentResponse:
 
 def _find_sources(
     content: str, *, vehicle_version: VehicleVersion | None, index_path: str | Path,
+    top_k: int = MAX_SOURCES,
 ) -> list[dict]:
     with INDEX_LOCK:
         results = hybrid_search(
             content,
-            top_k=MAX_SOURCES,
+            top_k=top_k,
             db_path=index_path,
             version=vehicle_version,
             max_distance=0.75,
@@ -208,6 +210,7 @@ def _find_sources(
             "chunk_id": source["chunk_id"],
             "doc_code": source["doc_code"],
             "document_version": source.get("document_version"),
+            "document_status": source.get("status"),
             "applicable_versions": source.get("applicable_versions"),
             "page_start": source["page_start"],
             "page_end": source["page_end"],
@@ -215,6 +218,22 @@ def _find_sources(
             "score": source["score"],
         })
     return sources
+
+
+def _retrieve_turn(turn: SearchTurn, *, index_path: str | Path, top_k: int = MAX_SOURCES) -> list[dict]:
+    scopes = turn.versions or (None,)
+    per_scope, extra = divmod(top_k, len(scopes))
+    sources = {}
+    with INDEX_LOCK:
+        for index, scope in enumerate(scopes):
+            limit = per_scope + (index < extra)
+            if not limit:
+                break
+            for source in _find_sources(
+                turn.question, vehicle_version=scope, index_path=index_path, top_k=limit,
+            ):
+                sources.setdefault(source["chunk_id"], source)
+    return list(sources.values())
 
 
 @contextmanager
@@ -234,8 +253,12 @@ def _prepare_reply(
     content: str, history: list[dict], *, vehicle_version: VehicleVersion | None,
     index_path: str | Path,
 ) -> tuple[dict, int]:
+    turn = resolve_question(content, history, vehicle_version)
+    if turn.clarification:
+        return {"text": turn.clarification, "status": "needs_clarification"}, 201
+
     try:
-        sources = _find_sources(content, vehicle_version=vehicle_version, index_path=index_path)
+        sources = _retrieve_turn(turn, index_path=index_path)
     except Exception as error:
         logging.getLogger(__name__).warning("Document search failed (%s)", type(error).__name__)
         return {
@@ -244,7 +267,8 @@ def _prepare_reply(
         }, 503
 
     try:
-        return generate_answer(content, sources, history, vehicle_version=vehicle_version), 201
+        version = turn.versions[0] if len(turn.versions) == 1 else None
+        return generate_answer(turn.question, sources, history, vehicle_version=version), 201
     except ModelConfigurationError:
         return {
             "text": "El servicio de respuestas no está disponible.",
@@ -360,6 +384,7 @@ def create_app(
                 model=reply.get("model"),
                 latency_ms=round((perf_counter() - started_at) * 1000),
                 error=reply.get("error"),
+                status=reply.get("status"),
                 path=path,
             )
             if assistant_message is None:

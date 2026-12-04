@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS messages (
     model               TEXT,
     latency_ms          INTEGER CHECK (latency_ms >= 0),
     error               TEXT,
+    status              TEXT CHECK (status IN ('answered', 'needs_clarification', 'insufficient_evidence')),
     -- Each assistant reply points to a user message. Only replies have generation metadata.
     CHECK (
         (sender = 'assistant' AND reply_to_message_id IS NOT NULL)

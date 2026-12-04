@@ -41,6 +41,14 @@ def initialize_database(path: str | Path = DEFAULT_DB_PATH) -> Path:
         connection.execute("PRAGMA journal_mode = WAL")
         with connection:
             connection.executescript("BEGIN IMMEDIATE;\n" + schema)
+            additions = (
+                ("messages", "status",
+                 "TEXT CHECK (status IN ('answered', 'needs_clarification', 'insufficient_evidence'))"),
+            )
+            for table, field, definition in additions:
+                columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+                if field not in columns:
+                    connection.execute(f"ALTER TABLE {table} ADD COLUMN {field} {definition}")
 
     return database_path
 
