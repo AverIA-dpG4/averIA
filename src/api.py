@@ -19,13 +19,17 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import file_manager
 from .auth_routes import AdminUser, CurrentUser, handle_validation_error, router as accounts_router
+from .chat_context import SearchTurn, resolve_question
 from .config import DB_PATH
 from .database import conversations
 from .database.db import get_default_db_path, initialize_database
 from .indexing import INDEX_LOCK
 from .llm import MAX_SOURCES, ModelConfigurationError, ModelProviderError, generate_answer
 from .search import hybrid_search
+from .text_to_vect import get_embedding_model
 
+
+logger = logging.getLogger("uvicorn.error").getChild("averia")
 
 DEFAULT_ALLOWED_HOSTS = "localhost,127.0.0.1,10.0.2.2,testserver"
 MAX_REQUEST_BYTES = 64 * 1024
@@ -119,6 +123,7 @@ class ConversationResponse(BaseModel):
 class SourceResponse(BaseModel):
     chunk_id: str
     doc_code: str
+    document_version: str | None = None
     page_start: int | None
     page_end: int | None
     excerpt: str | None
@@ -191,11 +196,12 @@ def _public_document(file_id: str, chunk_count: int) -> DocumentResponse:
 
 def _find_sources(
     content: str, *, vehicle_version: VehicleVersion | None, index_path: str | Path,
+    top_k: int = MAX_SOURCES,
 ) -> list[dict]:
     with INDEX_LOCK:
         results = hybrid_search(
             content,
-            top_k=MAX_SOURCES,
+            top_k=top_k,
             db_path=index_path,
             version=vehicle_version,
             max_distance=0.75,
@@ -208,6 +214,7 @@ def _find_sources(
             "chunk_id": source["chunk_id"],
             "doc_code": source["doc_code"],
             "document_version": source.get("document_version"),
+            "document_status": source.get("status"),
             "applicable_versions": source.get("applicable_versions"),
             "page_start": source["page_start"],
             "page_end": source["page_end"],
@@ -215,6 +222,22 @@ def _find_sources(
             "score": source["score"],
         })
     return sources
+
+
+def _retrieve_turn(turn: SearchTurn, *, index_path: str | Path, top_k: int = MAX_SOURCES) -> list[dict]:
+    scopes = turn.versions or (None,)
+    per_scope, extra = divmod(top_k, len(scopes))
+    sources = {}
+    with INDEX_LOCK:
+        for index, scope in enumerate(scopes):
+            limit = per_scope + (index < extra)
+            if not limit:
+                break
+            for source in _find_sources(
+                turn.question, vehicle_version=scope, index_path=index_path, top_k=limit,
+            ):
+                sources.setdefault(source["chunk_id"], source)
+    return list(sources.values())
 
 
 @contextmanager
@@ -234,17 +257,24 @@ def _prepare_reply(
     content: str, history: list[dict], *, vehicle_version: VehicleVersion | None,
     index_path: str | Path,
 ) -> tuple[dict, int]:
+    turn = resolve_question(content, history, vehicle_version)
+    if turn.clarification:
+        return {"text": turn.clarification, "status": "needs_clarification"}, 201
+
+    started = perf_counter()
     try:
-        sources = _find_sources(content, vehicle_version=vehicle_version, index_path=index_path)
+        sources = _retrieve_turn(turn, index_path=index_path)
     except Exception as error:
-        logging.getLogger(__name__).warning("Document search failed (%s)", type(error).__name__)
+        logger.warning("Document search failed (%s)", type(error).__name__)
         return {
             "text": "No se pudo consultar el índice documental.",
             "error": "search_unavailable",
         }, 503
 
+    retrieved = perf_counter()
     try:
-        return generate_answer(content, sources, history, vehicle_version=vehicle_version), 201
+        version = turn.versions[0] if len(turn.versions) == 1 else None
+        return generate_answer(turn.question, sources, history, vehicle_version=version), 201
     except ModelConfigurationError:
         return {
             "text": "El servicio de respuestas no está disponible.",
@@ -257,6 +287,12 @@ def _prepare_reply(
             "provider_configuration_rejected": (503, "El servicio de respuestas no está disponible."),
         }.get(error.code, (502, "No se pudo obtener una respuesta del modelo."))
         return {"text": text, "error": error.code}, status_code
+    finally:
+        logger.info(
+            "answer_timing retrieval_ms=%d generation_ms=%d sources=%d",
+            round((retrieved - started) * 1000), round((perf_counter() - retrieved) * 1000),
+            len(sources),
+        )
 
 
 def create_app(
@@ -267,6 +303,10 @@ def create_app(
     async def lifespan(application: FastAPI):
         path = get_default_db_path() if app_db is None else Path(app_db)
         application.state.app_db = initialize_database(path)
+        if os.getenv("AVERIA_WARM_EMBEDDINGS") == "1":
+            started = perf_counter()
+            get_embedding_model().encode("ThermoDrive")
+            logger.info("embeddings_warmup_ms=%d", round((perf_counter() - started) * 1000))
         yield
 
     application = FastAPI(title="AverIA", lifespan=lifespan)
@@ -360,6 +400,7 @@ def create_app(
                 model=reply.get("model"),
                 latency_ms=round((perf_counter() - started_at) * 1000),
                 error=reply.get("error"),
+                status=reply.get("status"),
                 path=path,
             )
             if assistant_message is None:

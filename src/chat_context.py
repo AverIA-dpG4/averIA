@@ -1,0 +1,93 @@
+"""Resolve version confirmations before querying the document index."""
+
+import re
+from dataclasses import dataclass
+
+from .chunk_utils import ALL_VERSIONS
+
+
+VERSION_NUMBER = r"\d{1,2}\.\d{1,2}"
+BARE_VERSION = re.compile(
+    rf"(?:es\s+)?(?:(?:la\s+)?versi[oó]n\s+)?v?({VERSION_NUMBER})[.!]?",
+    re.I,
+)
+TAGGED_VERSION = re.compile(rf"\bv\s*({VERSION_NUMBER})(?![\w.]\d|\w)", re.I)
+VEHICLE_VERSION = re.compile(
+    r"\b(?:versi[oó]n (?:del veh[ií]culo|del sistema)|veh[ií]culo(?: es)?"
+    r"|(?:tengo|en|para) (?:la )?versi[oó]n)"
+    rf"\s*:?\s*({VERSION_NUMBER})(?![\w.]\d|\w)",
+    re.I,
+)
+DOCUMENT_VERSION = re.compile(
+    rf"\b(?:versi[oó]n (?:del procedimiento|del documento)|(?:HTM240-)?[A-Z]+-\d{{3}}\s+versi[oó]n)"
+    rf"\s*:?\s*v?{VERSION_NUMBER}\b",
+    re.I,
+)
+
+REFERENTIAL_QUESTION = re.compile(
+    r"\b(?:ese c[oó]digo|esa pieza|ese componente|ese testigo|ese procedimiento)\b", re.I,
+)
+
+
+@dataclass(frozen=True)
+class SearchTurn:
+    question: str
+    versions: tuple[str, ...]
+    clarification: str | None = None
+
+
+def _short_detail(history, index, text):
+    return (
+        index > 0
+        and history[index - 1]["sender"] == "assistant"
+        and history[index - 1].get("status") == "needs_clarification"
+        and len(text.split()) <= 12
+        and "?" not in text
+        and "¿" not in text
+        and not re.match(r"^(?:qu[eé]|cu[aá]l(?:es)?|c[oó]mo|dime|explica)\b", text, re.I)
+    )
+
+
+def resolve_question(content, history, default_version):
+    """Reuse the question behind brief follow-ups, keeping assistant prose out of retrieval."""
+    versions = ()
+    details = []
+    question = ""
+    related_question = ""
+    turns = [*history, {"sender": "user", "content": content}]
+    for index in range(len(turns) - 1, -1, -1):
+        turn = turns[index]
+        if turn["sender"] != "user":
+            continue
+        text = turn["content"]
+        if match := BARE_VERSION.fullmatch(text):
+            versions = versions or (f"V{match[1]}",)
+        elif _short_detail(turns, index, text):
+            details.append(text)
+        elif REFERENTIAL_QUESTION.search(text):
+            related_question = related_question or text
+        else:
+            question = text
+            break
+
+    if not question and not related_question:
+        return SearchTurn(content, (), "¿Qué quieres consultar sobre tu ThermoDrive?")
+    if related_question:
+        question = f"{related_question}\nConsulta anterior: {question}" if question else related_question
+    if details:
+        question += "\nDatos confirmados por el usuario: " + "; ".join(reversed(details))
+
+    if not versions:
+        vehicle_text = DOCUMENT_VERSION.sub("", question)
+        matches = [*TAGGED_VERSION.findall(vehicle_text), *VEHICLE_VERSION.findall(vehicle_text)]
+        versions = tuple(dict.fromkeys(f"V{number}" for number in matches))
+        if (default_version and len(versions) == 1
+                and versions[0] in ALL_VERSIONS and versions[0] != default_version):
+            return SearchTurn(
+                question, (),
+                f"El chat está configurado para {default_version}. "
+                f"¿Qué versión debo usar para esta consulta: {default_version} o {versions[0]}?",
+            )
+    if any(version not in ALL_VERSIONS for version in versions):
+        return SearchTurn(question, (), "¿Qué versión del vehículo tienes: V1.0, V1.1 o V2.0?")
+    return SearchTurn(question, versions or ((default_version,) if default_version else ()))

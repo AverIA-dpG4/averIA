@@ -46,9 +46,7 @@ class Burbuja extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '[${i + 1}] ${fuente['doc_code'] ?? 'Manual'} ${_pagina(fuente)}',
-                            ),
+                            Text(_cita(i + 1, fuente)),
                             SelectableText(fuente['excerpt'] as String? ?? ''),
                           ],
                         ),
@@ -80,6 +78,14 @@ class Burbuja extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _cita(int posicion, Datos fuente) {
+    final codigo = fuente['doc_code'] ?? 'Manual';
+    final version = fuente['document_version'];
+    final revision = version is String ? ' · rev. $version' : '';
+    final pagina = _pagina(fuente);
+    return '[$posicion] $codigo$revision${pagina.isEmpty ? '' : ' $pagina'}';
   }
 
   String _pagina(Datos fuente) {

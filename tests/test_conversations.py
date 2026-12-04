@@ -48,7 +48,7 @@ def test_history_keeps_reply_and_its_sources(path):
     assert second["reply_to_message_id"] == first["id"]
     assert [source["doc_code"] for source in second["sources"]] == ["HTM240-MAN-001", "HTM240-CAT-001"]
     assert second["sources"][1] == {
-        **SOURCES[1], "page_start": None, "page_end": None, "excerpt": None, "score": None, "position": 2,
+        **SOURCES[1], "document_version": None, "page_start": None, "page_end": None, "excerpt": None, "score": None, "position": 2,
     }
     assert get_history(chat, user_id=3, path=path) is None
 

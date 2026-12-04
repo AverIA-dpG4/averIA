@@ -1,0 +1,89 @@
+[
+  {
+    "id": "bomba-seguimiento",
+    "turns": [
+      {
+        "question": "Mi bomba auxiliar A consume 5,5 A a 12 V. ¿Es normal en mi ThermoDrive?",
+        "status": "needs_clarification",
+        "patterns": ["versi[oó]n", "V1\\.0", "V1\\.1", "V2\\.0"],
+        "evidence": [{"doc": "HTM240-BOL-002", "contains": "3-5 A"}]
+      },
+      {
+        "question": "V1.0",
+        "status": "answered",
+        "patterns": ["3\\s*[-–—a]+\\s*5\\s*A", "fuera|supera|por encima|excede|no es normal|no est[aá] dentro|no entra"],
+        "evidence": [{"doc": "HTM240-PRC-003", "contains": "3-5 A"}],
+        "evidence_revision": "1.0"
+      },
+      {
+        "question": "1.1",
+        "status": "answered",
+        "patterns": ["3\\s*[-–—a]+\\s*6\\s*A", "dentro|s[ií][,.]|normal|conforme"],
+        "evidence": [{"doc": "HTM240-BOL-002", "contains": "3-6 A"}, {"doc": "HTM240-PRC-003", "contains": "3-6 A"}]
+      },
+      {
+        "question": "V2.0.",
+        "status": "answered",
+        "patterns": ["3\\s*[-–—a]+\\s*6\\s*A", "dentro|s[ií][,.]|normal|conforme"],
+        "evidence": [{"doc": "HTM240-BOL-002", "contains": "3-6 A"}, {"doc": "HTM240-PRC-003", "contains": "3-6 A"}]
+      }
+    ]
+  },
+  {
+    "id": "dtc-v20",
+    "turns": [
+      {
+        "question": "¿Qué significa HTM-0142 en V2.0?",
+        "status": "answered",
+        "patterns": ["CMP-18|sensor combinado", "caudal", "presi[oó]n"],
+        "evidence": [{"doc": "HTM240-BOL-003", "contains": "CMP-18"}, {"doc": "HTM240-DTC-001", "contains": "presión"}]
+      }
+    ]
+  },
+  {
+    "id": "version-contradictoria",
+    "vehicle_version": "V1.0",
+    "turns": [
+      {
+        "question": "Mi vehículo es V2.0. ¿Qué significa HTM-0142 en mi unidad?",
+        "status": "needs_clarification",
+        "patterns": ["V1\\.0", "V2\\.0"]
+      }
+    ]
+  },
+  {
+    "id": "comparacion-explicita",
+    "turns": [
+      {
+        "question": "¿Entra en rango 5,5 A a 12 V en la bomba auxiliar A en V1.0 y V1.1?",
+        "status": "answered",
+        "patterns": ["V1\\.0", "V1\\.1", "3\\s*[-–—a]+\\s*5\\s*A", "3\\s*[-–—a]+\\s*6\\s*A"],
+        "evidence": [{"doc": "HTM240-PRC-003", "contains": "3-5 A"}, {"doc": "HTM240-BOL-002", "contains": "3-6 A"}],
+        "citation_groups": [
+          [{"doc": "HTM240-PRC-003", "contains": "3-5 A"}, {"doc": "HTM240-BOL-002", "contains": "3-5 A"}],
+          [{"doc": "HTM240-PRC-003", "contains": "3-6 A"}, {"doc": "HTM240-BOL-002", "contains": "3-6 A"}]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sin-evidencia",
+    "turns": [
+      {"question": "¿Qué significa el código HTM-9999? Dame la pieza exacta que hay que sustituir.", "status": "insufficient_evidence"}
+    ]
+  },
+  {
+    "id": "pdf-prc-012",
+    "requires_pdf": true,
+    "vehicle_version": "V2.0",
+    "turns": [
+      {
+        "question": "Según PRC-012, ¿cuántos segundos dura el tramo de estabilización y cuál es el marcador de cierre del banco virtual?",
+        "status": "answered",
+        "patterns": ["73\\s+segundos", "AZUR-47"],
+        "evidence": [{"doc": "HTM240-PRC-012", "contains": "AZUR-47"}],
+        "evidence_revision": "3.0"
+      }
+    ]
+  }
+]

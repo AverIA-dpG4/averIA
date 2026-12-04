@@ -80,11 +80,11 @@ def update_conversation(
     return dict(row) if row else None
 
 
-def get_recent_context(conversation_id, user_id, *, limit=4, path=DEFAULT_DB_PATH) -> list[dict]:
+def get_recent_context(conversation_id, user_id, *, limit=12, path=DEFAULT_DB_PATH) -> list[dict]:
     """Return recent messages in chronological order for generation."""
     with closing(connect(path)) as db:
         rows = db.execute(
-            f"""SELECT sender, content FROM messages
+            f"""SELECT sender, content, status FROM messages
                 WHERE conversation_id = (
                     SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}
                 ) AND error IS NULL
@@ -118,21 +118,21 @@ def save_user_message(conversation_id, user_id, content, *, path=DEFAULT_DB_PATH
 
 def save_assistant_response(
     conversation_id, user_id, user_message_id, content, *,
-    sources=(), model=None, latency_ms=None, error=None, path=DEFAULT_DB_PATH,
+    sources=(), model=None, latency_ms=None, error=None, status=None, path=DEFAULT_DB_PATH,
 ) -> dict | None:
     """Save a reply and its citations together for an existing user message."""
     with closing(connect(path)) as db, db:
         row = db.execute(
             f"""INSERT INTO messages (
-                    conversation_id, sender, content, reply_to_message_id, model, latency_ms, error
+                    conversation_id, sender, content, reply_to_message_id, model, latency_ms, error, status
                 )
-                SELECT m.conversation_id, 'assistant', ?, m.id, ?, ?, ?
+                SELECT m.conversation_id, 'assistant', ?, m.id, ?, ?, ?, ?
                 FROM messages AS m
                 JOIN conversations AS c ON c.id = m.conversation_id
                 WHERE m.id = ? AND m.conversation_id = ? AND m.sender = 'user'
                     AND c.user_id = ? AND c.is_archived = 0 AND c.is_deleted = 0
                 RETURNING {MESSAGE_FIELDS}""",
-            (content, model, latency_ms, error, user_message_id, conversation_id, user_id),
+            (content, model, latency_ms, error, status, user_message_id, conversation_id, user_id),
         ).fetchone()
         if row is None:
             return None
@@ -142,6 +142,7 @@ def save_assistant_response(
             {
                 "chunk_id": source["chunk_id"],
                 "doc_code": source["doc_code"],
+                "document_version": source.get("document_version"),
                 "page_start": source.get("page_start"),
                 "page_end": source.get("page_end"),
                 "excerpt": source.get("excerpt"),
@@ -152,9 +153,9 @@ def save_assistant_response(
         ]
         db.executemany(
             """INSERT INTO sources (
-                    message_id, chunk_id, doc_code, page_start, page_end, excerpt, score, position
+                    message_id, chunk_id, doc_code, document_version, page_start, page_end, excerpt, score, position
                 ) VALUES (
-                    :message_id, :chunk_id, :doc_code, :page_start, :page_end, :excerpt, :score, :position
+                    :message_id, :chunk_id, :doc_code, :document_version, :page_start, :page_end, :excerpt, :score, :position
                 )""",
             [dict(source, message_id=assistant_message["id"]) for source in stored_sources],
         )
@@ -204,7 +205,7 @@ def _read_history(db, conversation_id) -> list[dict]:
     ]
     sources_by_message = {}
     for row in db.execute(
-        """SELECT s.message_id, s.chunk_id, s.doc_code, s.page_start, s.page_end,
+        """SELECT s.message_id, s.chunk_id, s.doc_code, s.document_version, s.page_start, s.page_end,
                 s.excerpt, s.score, s.position
             FROM sources AS s JOIN messages AS m ON m.id = s.message_id
             WHERE m.conversation_id = ? ORDER BY s.message_id, s.position""",

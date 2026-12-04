@@ -8,3 +8,7 @@
 !data/
 !data/raw/
 !data/raw/**
+!src/evaluation/
+!src/evaluation/*.py
+!data/evaluation/
+!data/evaluation/thermodrive_demo.json

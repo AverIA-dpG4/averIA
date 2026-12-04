@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS messages (
     model               TEXT,
     latency_ms          INTEGER CHECK (latency_ms >= 0),
     error               TEXT,
+    status              TEXT CHECK (status IN ('answered', 'needs_clarification', 'insufficient_evidence')),
     -- Each assistant reply points to a user message. Only replies have generation metadata.
     CHECK (
         (sender = 'assistant' AND reply_to_message_id IS NOT NULL)
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS sources (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     chunk_id   TEXT NOT NULL,
     doc_code   TEXT NOT NULL,
+    document_version TEXT,
     page_start INTEGER CHECK (page_start >= 1),
     page_end   INTEGER CHECK (page_end IS NULL OR (page_start IS NOT NULL AND page_end >= page_start)),
     excerpt    TEXT,

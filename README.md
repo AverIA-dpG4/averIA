@@ -49,7 +49,39 @@ git merge *nombre-de-la-rama*
 
 ## Ejecutar AverIA
 
-AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta cinco fragmentos pertinentes.
+AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta ocho fragmentos pertinentes.
+
+### Arranque con un comando
+
+En Linux con Docker, Compose y Flutter disponibles, ejecuta desde la raíz:
+
+```bash
+bash start.sh --build
+```
+
+El script solicita el proveedor, el modelo y la clave si hace falta y espera a que la API esté lista antes de abrir Flutter. Usa `bash start.sh --configure` para cambiar el proveedor o el modelo y `bash start.sh --help` para ver las opciones. Tras la primera ejecución, basta con `bash start.sh`. Para ejecutar solo el backend, añade `--backend-only`. Con `--local` se usa Python 3.12 y el entorno `.venv312`.
+
+En macOS, configura Flutter y Xcode y genera el destino con `(cd src/lib && flutter create --platforms=macos .)`. En `src/lib/macos/Runner/DebugProfile.entitlements` y `Release.entitlements`, añade estas claves dentro de `<dict>` si no existen:
+
+```xml
+<key>com.apple.security.network.client</key>
+<true/>
+<key>com.apple.security.files.user-selected.read-only</key>
+<true/>
+```
+
+Así el cliente puede conectar con la API y leer el PDF elegido por el usuario. Consulta la [guía de Flutter para macOS](https://docs.flutter.dev/platform-integration/macos/building).
+
+En Windows, usa Docker Desktop con integración WSL 2 y ejecuta `bash start.sh --backend-only --build` en WSL. En PowerShell, abre la misma copia del proyecto y ejecuta:
+
+```powershell
+Set-Location src/lib
+flutter create --platforms=windows .
+flutter pub get
+flutter run -d windows
+```
+
+Configura Visual Studio con la carga de desarrollo de escritorio en C++ para Windows. Si cambiaste `AVERIA_PORT`, añade `--dart-define=AVERIA_API_URL=http://127.0.0.1:TU_PUERTO` al comando de Flutter.
 
 ### Backend con Docker Compose
 
@@ -62,14 +94,14 @@ cp .env.example .env
 En `.env`, selecciona un proveedor y pega su clave:
 
 - `AVERIA_LLM_PROVIDER=groq` y `GROQ_API_KEY` usan GPT-OSS 20B. Consulta [las cuotas del plan gratuito](https://console.groq.com/docs/rate-limits).
-- `AVERIA_LLM_PROVIDER=gemini` y `GEMINI_API_KEY` usan Gemini 3.1 Flash-Lite. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
+- Para Gemini, selecciona `AVERIA_LLM_PROVIDER=gemini`, añade `GEMINI_API_KEY` y elige el modelo en `AVERIA_GEMINI_MODEL`. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
 
 ```bash
 docker compose up --build -d
 docker compose logs -f api
 ```
 
-La primera vez descarga BGE-M3 e indexa el manual base. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
+La primera vez descarga BGE-M3 e indexa el manual base en CPU. Si el Hub muestra un aviso de descarga anónima, añade un token de lectura en `HF_TOKEN` en `.env` y recrea el contenedor. Tras una carga completa en la caché, puedes activar `HF_HUB_OFFLINE=1`. Esto solo deshabilita el acceso a Hugging Face. Groq o Gemini siguen necesitando conexión. El servidor precalienta BGE-M3 antes de aceptar peticiones. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
 
 ### Cliente Flutter
 
@@ -108,7 +140,9 @@ En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scri
 ### Corpus, mantenimiento y pruebas
 
 - El directorio `data/raw` contiene el material original y se incluye en la imagen Docker. Conserva los PDFs de trabajo incorporados desde la aplicación y su índice juntos en el volumen de estado.
-- Los PDFs gestionados deben ajustarse al formato del corpus. El gestor conserva el mayor número de versión por código documental y limita la incorporación de boletines a los del corpus original. La validez por versión del vehículo se aplica al buscar.
+- Los PDFs gestionados deben ajustarse al formato del corpus. El gestor conserva el mayor número de revisión por código documental y limita la incorporación de boletines a los del corpus original. Al indicar la versión del vehículo, la búsqueda selecciona la revisión aplicable más reciente y puede recuperar revisiones anteriores de compatibilidad declarada.
 - Ejecuta `.venv312/bin/python -m src.main search "¿Qué significa HTM-0142?" --version V2.0` para comprobar la recuperación en local. Utiliza el mismo índice que la API. Para reindexar un servicio en funcionamiento, detén primero el proceso que lo usa.
 - Si tienes datos previos, guarda una copia de `data/app` y `data/processed` antes de migrar. Los volúmenes Docker empiezan vacíos. El módulo de SQLite conserva y amplía el esquema actual de `data/app/averia.db`.
 - Desde la raíz, ejecuta `.venv312/bin/python -m pytest`. Desde `src/lib`, ejecuta `flutter analyze` y `flutter test`. Para medir la calidad de recuperación, utiliza [la guía de evaluación](docs/evaluation.md).
+
+La guía de [evaluación](docs/evaluation.md) incluye la batería de regresión del ThermoDrive y los comandos para medir la recuperación y las respuestas.
