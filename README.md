@@ -69,7 +69,7 @@ docker compose up --build -d
 docker compose logs -f api
 ```
 
-La primera vez descarga BGE-M3 e indexa el manual base. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
+La primera vez descarga BGE-M3 e indexa el manual base en CPU. Si el Hub muestra un aviso de descarga anónima, añade un token de lectura en `HF_TOKEN` en `.env` y recrea el contenedor. Tras una carga completa en la caché, puedes activar `HF_HUB_OFFLINE=1`. Esto solo deshabilita el acceso a Hugging Face. Groq o Gemini siguen necesitando conexión. El servidor precalienta BGE-M3 antes de aceptar peticiones. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
 
 ### Cliente Flutter
 

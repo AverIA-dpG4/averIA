@@ -26,7 +26,10 @@ from .database.db import get_default_db_path, initialize_database
 from .indexing import INDEX_LOCK
 from .llm import MAX_SOURCES, ModelConfigurationError, ModelProviderError, generate_answer
 from .search import hybrid_search
+from .text_to_vect import get_embedding_model
 
+
+logger = logging.getLogger("uvicorn.error").getChild("averia")
 
 DEFAULT_ALLOWED_HOSTS = "localhost,127.0.0.1,10.0.2.2,testserver"
 MAX_REQUEST_BYTES = 64 * 1024
@@ -258,15 +261,17 @@ def _prepare_reply(
     if turn.clarification:
         return {"text": turn.clarification, "status": "needs_clarification"}, 201
 
+    started = perf_counter()
     try:
         sources = _retrieve_turn(turn, index_path=index_path)
     except Exception as error:
-        logging.getLogger(__name__).warning("Document search failed (%s)", type(error).__name__)
+        logger.warning("Document search failed (%s)", type(error).__name__)
         return {
             "text": "No se pudo consultar el índice documental.",
             "error": "search_unavailable",
         }, 503
 
+    retrieved = perf_counter()
     try:
         version = turn.versions[0] if len(turn.versions) == 1 else None
         return generate_answer(turn.question, sources, history, vehicle_version=version), 201
@@ -282,6 +287,12 @@ def _prepare_reply(
             "provider_configuration_rejected": (503, "El servicio de respuestas no está disponible."),
         }.get(error.code, (502, "No se pudo obtener una respuesta del modelo."))
         return {"text": text, "error": error.code}, status_code
+    finally:
+        logger.info(
+            "answer_timing retrieval_ms=%d generation_ms=%d sources=%d",
+            round((retrieved - started) * 1000), round((perf_counter() - retrieved) * 1000),
+            len(sources),
+        )
 
 
 def create_app(
@@ -292,6 +303,10 @@ def create_app(
     async def lifespan(application: FastAPI):
         path = get_default_db_path() if app_db is None else Path(app_db)
         application.state.app_db = initialize_database(path)
+        if os.getenv("AVERIA_WARM_EMBEDDINGS") == "1":
+            started = perf_counter()
+            get_embedding_model().encode("ThermoDrive")
+            logger.info("embeddings_warmup_ms=%d", round((perf_counter() - started) * 1000))
         yield
 
     application = FastAPI(title="AverIA", lifespan=lifespan)

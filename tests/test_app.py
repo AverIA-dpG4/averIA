@@ -21,6 +21,7 @@ def test_chat_preserves_citations_and_enforces_access_control(tmp_path, monkeypa
     monkeypatch.setattr(api, "generate_answer", reply)
     monkeypatch.setattr(search, "get_embedding_model", FakeEmbeddings)
     monkeypatch.setenv("AVERIA_ALLOWED_HOSTS", "testserver")
+    monkeypatch.delenv("AVERIA_WARM_EMBEDDINGS", raising=False)
     index_path = tmp_path / "index"
     open_index(index_path, create=True).add(
         ids=["c1"],
