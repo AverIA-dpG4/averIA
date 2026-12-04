@@ -120,6 +120,7 @@ class ConversationResponse(BaseModel):
 class SourceResponse(BaseModel):
     chunk_id: str
     doc_code: str
+    document_version: str | None = None
     page_start: int | None
     page_end: int | None
     excerpt: str | None

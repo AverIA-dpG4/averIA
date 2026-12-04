@@ -77,6 +77,7 @@ void main() {
                 'sources': [
                   {
                     'doc_code': 'DOC-5',
+                    'document_version': '3.0',
                     'page_start': 7,
                     'excerpt': 'Entrada de diagnóstico',
                   },
@@ -115,7 +116,7 @@ void main() {
 
     await tester.tap(find.text('Fuentes (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('[1] DOC-5 · p. 7'), findsOneWidget);
+    expect(find.text('[1] DOC-5 · rev. 3.0 · p. 7'), findsOneWidget);
     expect(find.text('Entrada de diagnóstico'), findsOneWidget);
   });
 }

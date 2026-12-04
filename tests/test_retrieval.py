@@ -143,3 +143,39 @@ def test_index_if_needed_skips_unchanged_pdf(tmp_path, monkeypatch):
     documents = open_index(db).get(include=["documents"])["documents"]
     assert len(documents) == 1
     assert "Versión revisada" in documents[0]
+
+def test_vehicle_filter_uses_latest_explicitly_applicable_historical_revision(tmp_path):
+    collection = open_index(tmp_path / "chroma", create=True)
+    records = [
+        ("1.0", "replaced", ["V1.0"], "declared"),
+        ("1.1", "replaced", ["V1.0", "V1.1"], "declared"),
+        ("2.0", "replaced", ["V1.0", "V1.1", "V2.0"], "implicit_all"),
+        ("3.0", "current", ["V2.0"], "declared"),
+    ]
+    for revision, status, versions, applicability in records:
+        collection.add(
+            ids=[revision], documents=["Procedimiento de prueba de la bomba"],
+            embeddings=[[1.0, 0.0]],
+            metadatas=[serialize_metadata({
+                "doc_id": "HTM240-PRC-003",
+                "doc_type": "PRC",
+                "doc_version": revision,
+                "status": status,
+                "applicable_versions": versions,
+                "applicability_source": applicability,
+                "unit_id": "pasos",
+                "unit_type": "procedure",
+                "citation": "PRC-003",
+                "source_file": str(tmp_path / "manual.pdf"),
+                "page_start": 1,
+                "page_end": 1,
+            })],
+        )
+
+    class FakeModel:
+        def encode(self, text, **kwargs):
+            return [1.0, 0.0]
+
+    for version, revision in ((None, "3.0"), ("V1.0", "1.1"), ("V1.1", "1.1"), ("V2.0", "3.0")):
+        results = search.hybrid_search("PRC-003", version=version, collection=collection, model=FakeModel())
+        assert [result["source"]["document_version"] for result in results] == [revision]

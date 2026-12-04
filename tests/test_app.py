@@ -27,7 +27,7 @@ def test_chat_preserves_citations_and_enforces_access_control(tmp_path, monkeypa
         documents=["Catálogo de diagnóstico."],
         embeddings=[[1.0, 0.0]],
         metadatas=[serialize_metadata({
-            "doc_id": "HTM240-DTC-001", "doc_type": "DTC", "unit_id": "HTM-0142",
+            "doc_id": "HTM240-DTC-001", "doc_type": "DTC", "doc_version": "1.0", "unit_id": "HTM-0142",
             "unit_type": "dtc", "status": "current", "applicable_versions": ["V2.0"],
             "source_file": str(tmp_path / "manual.pdf"), "citation": "Catálogo de diagnóstico",
             "page_start": 46, "page_end": 46,
@@ -54,6 +54,8 @@ def test_chat_preserves_citations_and_enforces_access_control(tmp_path, monkeypa
         result = client.post(url, json={"content": "¿Qué indica HTM-0142?"}, headers=owner)
         assert result.status_code == 201
         assert result.json()["assistant_message"]["sources"][0]["page_start"] == 46
+        assert result.json()["assistant_message"]["sources"][0]["document_version"] == "1.0"
         history = client.get(url, headers=owner).json()
         assert [m["sender"] for m in history] == ["user", "assistant"]
         assert history[1]["sources"][0]["doc_code"] == "HTM240-DTC-001"
+        assert history[1]["sources"][0]["document_version"] == "1.0"

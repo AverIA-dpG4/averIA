@@ -108,7 +108,7 @@ En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scri
 ### Corpus, mantenimiento y pruebas
 
 - El directorio `data/raw` contiene el material original y se incluye en la imagen Docker. Conserva los PDFs de trabajo incorporados desde la aplicación y su índice juntos en el volumen de estado.
-- Los PDFs gestionados deben ajustarse al formato del corpus. El gestor conserva el mayor número de versión por código documental y limita la incorporación de boletines a los del corpus original. La validez por versión del vehículo se aplica al buscar.
+- Los PDFs gestionados deben ajustarse al formato del corpus. El gestor conserva el mayor número de revisión por código documental y limita la incorporación de boletines a los del corpus original. Al indicar la versión del vehículo, la búsqueda selecciona la revisión aplicable más reciente y puede recuperar revisiones anteriores de compatibilidad declarada.
 - Ejecuta `.venv312/bin/python -m src.main search "¿Qué significa HTM-0142?" --version V2.0` para comprobar la recuperación en local. Utiliza el mismo índice que la API. Para reindexar un servicio en funcionamiento, detén primero el proceso que lo usa.
 - Si tienes datos previos, guarda una copia de `data/app` y `data/processed` antes de migrar. Los volúmenes Docker empiezan vacíos. El módulo de SQLite conserva y amplía el esquema actual de `data/app/averia.db`.
 - Desde la raíz, ejecuta `.venv312/bin/python -m pytest`. Desde `src/lib`, ejecuta `flutter analyze` y `flutter test`. Para medir la calidad de recuperación, utiliza [la guía de evaluación](docs/evaluation.md).

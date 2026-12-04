@@ -142,6 +142,7 @@ def save_assistant_response(
             {
                 "chunk_id": source["chunk_id"],
                 "doc_code": source["doc_code"],
+                "document_version": source.get("document_version"),
                 "page_start": source.get("page_start"),
                 "page_end": source.get("page_end"),
                 "excerpt": source.get("excerpt"),
@@ -152,9 +153,9 @@ def save_assistant_response(
         ]
         db.executemany(
             """INSERT INTO sources (
-                    message_id, chunk_id, doc_code, page_start, page_end, excerpt, score, position
+                    message_id, chunk_id, doc_code, document_version, page_start, page_end, excerpt, score, position
                 ) VALUES (
-                    :message_id, :chunk_id, :doc_code, :page_start, :page_end, :excerpt, :score, :position
+                    :message_id, :chunk_id, :doc_code, :document_version, :page_start, :page_end, :excerpt, :score, :position
                 )""",
             [dict(source, message_id=assistant_message["id"]) for source in stored_sources],
         )
@@ -204,7 +205,7 @@ def _read_history(db, conversation_id) -> list[dict]:
     ]
     sources_by_message = {}
     for row in db.execute(
-        """SELECT s.message_id, s.chunk_id, s.doc_code, s.page_start, s.page_end,
+        """SELECT s.message_id, s.chunk_id, s.doc_code, s.document_version, s.page_start, s.page_end,
                 s.excerpt, s.score, s.position
             FROM sources AS s JOIN messages AS m ON m.id = s.message_id
             WHERE m.conversation_id = ? ORDER BY s.message_id, s.position""",

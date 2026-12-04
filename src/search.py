@@ -1,15 +1,18 @@
 """Hybrid retrieval and corpus reference resolution."""
+import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
 from .chunk_utils import ALL_VERSIONS, extract_refs
 from .config import DB_PATH
-from .indexing import INDEX_LOCK, deserialize_metadata, open_index
+from .indexing import INDEX_LOCK, deserialize_metadata, open_index, version_key
 from .text_to_vect import get_embedding_model
 
 ENTITY_TYPES = {"component", "dtc", "indicator", "case"}
 SPECIFIC_CATALOGS = {"CAT", "DIA", "DTC", "ADV"}
+# Nombre abreviado del CMP-02 y su prueba funcional en el corpus ThermoDrive.
+AUXILIARY_PUMP_A = re.compile(r"\bbomba\s+(?:el[eé]ctrica\s+)?auxiliar\s+a\b(?!\s+\d)", re.I)
 
 
 def _reference_keys(metadata):
@@ -131,6 +134,37 @@ def _lexical_index(documents):
         return None, None
 
 
+def _search_filter(collection, version, include_replaced):
+    if not version:
+        return None if include_replaced else {"status": "current"}
+
+    applicable = {f"aplica_{version}": True}
+    if include_replaced:
+        return applicable
+
+    current = {"status": "current"}
+    rows = collection.get(where=applicable, include=["metadatas"])["metadatas"]
+    current_codes = {meta["doc_id"] for meta in rows if meta["status"] == "current"}
+    latest_compatible = {}
+    for meta in rows:
+        code = meta["doc_id"]
+        revision = meta.get("doc_version")
+        if (
+            code not in current_codes and meta["status"] == "replaced"
+            and meta.get("applicability_source") == "declared" and version_key(revision)
+            and version_key(revision) > version_key(latest_compatible.get(code))
+        ):
+            latest_compatible[code] = revision
+
+    allowed = [current]
+    for code, revision in latest_compatible.items():
+        allowed.append({"$and": [
+            {"status": "replaced"}, {"doc_id": code}, {"doc_version": revision},
+            {"applicability_source": "declared"},
+        ]})
+    return {"$and": [applicable, {"$or": allowed} if len(allowed) > 1 else current]}
+
+
 def hybrid_search(
     question_text, top_k=5, k_fusion=60, *, db_path=DB_PATH, version=None,
     include_replaced=False, collection=None, model=None, max_distance=None,
@@ -142,16 +176,10 @@ def hybrid_search(
     if version is not None and version not in ALL_VERSIONS:
         raise ValueError(f"Versión de vehículo desconocida: {version}")
 
-    filters = []
-    if not include_replaced:
-        filters.append({"status": "current"})
-    if version:
-        filters.append({f"aplica_{version}": True})
-    where = {"$and": filters} if len(filters) > 1 else next(iter(filters), None)
-
     with INDEX_LOCK:
         if collection is None:
             collection = open_index(db_path)
+        where = _search_filter(collection, version, include_replaced)
         data = collection.get(where=where, include=["documents", "metadatas"])
         if not data["ids"]:
             return []
@@ -191,7 +219,10 @@ def hybrid_search(
         for chunk_id, text, metadata in zip(ids, documents, data["metadatas"], strict=True)
     }
     ranking = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
-    return _select_fragments(fragments, ranking, extract_refs(question_text), top_k)
+    references = extract_refs(question_text)
+    if AUXILIARY_PUMP_A.search(question_text):
+        references = list(dict.fromkeys([*references, "HTM240-PRC-003"]))
+    return _select_fragments(fragments, ranking, references, top_k)
 
 
 def format_results(results):

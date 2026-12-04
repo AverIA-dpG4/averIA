@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS sources (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     chunk_id   TEXT NOT NULL,
     doc_code   TEXT NOT NULL,
+    document_version TEXT,
     page_start INTEGER CHECK (page_start >= 1),
     page_end   INTEGER CHECK (page_end IS NULL OR (page_start IS NOT NULL AND page_end >= page_start)),
     excerpt    TEXT,

@@ -44,6 +44,7 @@ def initialize_database(path: str | Path = DEFAULT_DB_PATH) -> Path:
             additions = (
                 ("messages", "status",
                  "TEXT CHECK (status IN ('answered', 'needs_clarification', 'insufficient_evidence'))"),
+                ("sources", "document_version", "TEXT"),
             )
             for table, field, definition in additions:
                 columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}

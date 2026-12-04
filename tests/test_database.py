@@ -91,7 +91,7 @@ def test_schema_upgrade_preserves_earlier_messages(tmp_path):
     path = tmp_path / "legacy.db"
     old_schema = "\n".join(
         line for line in SCHEMA_PATH.read_text(encoding="utf-8").splitlines()
-        if not line.strip().startswith("status              TEXT")
+        if not line.strip().startswith(("status              TEXT", "document_version TEXT"))
     )
     with connect(path) as connection:
         connection.executescript(old_schema)
