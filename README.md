@@ -49,7 +49,39 @@ git merge *nombre-de-la-rama*
 
 ## Ejecutar AverIA
 
-AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta cinco fragmentos pertinentes.
+AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta ocho fragmentos pertinentes.
+
+### Arranque con un comando
+
+En Linux con Docker, Compose y Flutter disponibles, ejecuta desde la raíz:
+
+```bash
+bash start.sh --build
+```
+
+El script solicita el proveedor, el modelo y la clave si hace falta y espera a que la API esté lista antes de abrir Flutter. Usa `bash start.sh --configure` para cambiar el proveedor o el modelo y `bash start.sh --help` para ver las opciones. Tras la primera ejecución, basta con `bash start.sh`. Para ejecutar solo el backend, añade `--backend-only`. Con `--local` se usa Python 3.12 y el entorno `.venv312`.
+
+En macOS, configura Flutter y Xcode y genera el destino con `(cd src/lib && flutter create --platforms=macos .)`. En `src/lib/macos/Runner/DebugProfile.entitlements` y `Release.entitlements`, añade estas claves dentro de `<dict>` si no existen:
+
+```xml
+<key>com.apple.security.network.client</key>
+<true/>
+<key>com.apple.security.files.user-selected.read-only</key>
+<true/>
+```
+
+Así el cliente puede conectar con la API y leer el PDF elegido por el usuario. Consulta la [guía de Flutter para macOS](https://docs.flutter.dev/platform-integration/macos/building).
+
+En Windows, usa Docker Desktop con integración WSL 2 y ejecuta `bash start.sh --backend-only --build` en WSL. En PowerShell, abre la misma copia del proyecto y ejecuta:
+
+```powershell
+Set-Location src/lib
+flutter create --platforms=windows .
+flutter pub get
+flutter run -d windows
+```
+
+Configura Visual Studio con la carga de desarrollo de escritorio en C++ para Windows. Si cambiaste `AVERIA_PORT`, añade `--dart-define=AVERIA_API_URL=http://127.0.0.1:TU_PUERTO` al comando de Flutter.
 
 ### Backend con Docker Compose
 
@@ -62,7 +94,7 @@ cp .env.example .env
 En `.env`, selecciona un proveedor y pega su clave:
 
 - `AVERIA_LLM_PROVIDER=groq` y `GROQ_API_KEY` usan GPT-OSS 20B. Consulta [las cuotas del plan gratuito](https://console.groq.com/docs/rate-limits).
-- `AVERIA_LLM_PROVIDER=gemini` y `GEMINI_API_KEY` usan Gemini 3.1 Flash-Lite. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
+- Para Gemini, selecciona `AVERIA_LLM_PROVIDER=gemini`, añade `GEMINI_API_KEY` y elige el modelo en `AVERIA_GEMINI_MODEL`. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
 
 ```bash
 docker compose up --build -d
