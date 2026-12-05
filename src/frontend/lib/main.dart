@@ -8,13 +8,33 @@ import 'chat.dart';
 void main() => runApp(const AveriaApp());
 
 class ArsoftColors {
-  static const navyDeep = Color(0xFF03152E); 
-  static const navySurface = Color(0xFF091E3A); 
-  static const navyElevated = Color(0xFF0F294A); 
-  static const electricBlue = Color(0xFF0080FF); 
-  static const cyanAccent = Color(0xFF38BDF8); 
-  static const iceBackground = Color(0xFFF4F7FB); 
-  static const slateBorder = Color(0xFF1E3A5F); 
+  static const navyDeep = Color(0xFF03152E);
+  static const navySurface = Color(0xFF091E3A);
+  static const navyElevated = Color(0xFF0F294A);
+  static const electricBlue = Color(0xFF0080FF);
+  static const cyanAccent = Color(0xFF38BDF8);
+  static const iceBackground = Color(0xFFF4F7FB);
+  static const slateBorder = Color(0xFF1E3A5F);
+
+  static BoxDecoration fondoDegradado(BuildContext context, Color acento) {
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        stops: const [0.30, 1.0],
+        colors: esOscuro
+            ? [
+                navyDeep,
+                Color.alphaBlend(acento.withValues(alpha: 0.28), navyDeep),
+              ]
+            : [
+                Colors.white,
+                Color.alphaBlend(acento.withValues(alpha: 0.24), iceBackground),
+              ],
+      ),
+    );
+  }
 }
 
 class LogoAveria extends StatelessWidget {
@@ -29,34 +49,31 @@ class LogoAveria extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: ArsoftColors.navyDeep,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
           color: esOscuro
               ? ArsoftColors.electricBlue.withValues(alpha: 0.4)
-              : const Color(0xFFE2E8F0),
+              : const Color(0xFFCBD5E1),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: ArsoftColors.navyDeep.withValues(alpha: 0.06),
+            color: ArsoftColors.navyDeep.withValues(alpha: 0.12),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.all(size * 0.12),
-        child: Image.asset(
-          'assets/icon/averia_icon.png',
-          fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => Center(
-            child: Icon(
-              Icons.precision_manufacturing_rounded,
-              size: size * 0.55,
-              color: ArsoftColors.electricBlue,
-            ),
+      child: Image.asset(
+        'assets/icon/averia_icon.png',
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(
+          child: Icon(
+            Icons.precision_manufacturing_rounded,
+            size: size * 0.55,
+            color: ArsoftColors.cyanAccent,
           ),
         ),
       ),
@@ -76,7 +93,7 @@ class _AveriaAppState extends State<AveriaApp> {
   final _navegador = GlobalKey<NavigatorState>();
   Sesion? _sesion;
   String? _aviso;
-  ThemeMode _modo = ThemeMode.dark;
+  ThemeMode _modo = ThemeMode.light;
   Color _color = ArsoftColors.electricBlue;
 
   void _cerrar({required bool caducada}) {
@@ -96,75 +113,107 @@ class _AveriaAppState extends State<AveriaApp> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) {
-          final tema = Theme.of(context);
-          return Scaffold(
-            appBar: AppBar(title: const Text('Perfil y ajustes')),
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Card(
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: _color.withValues(alpha: 0.2),
-                          foregroundColor: _color,
-                          child: const Icon(Icons.person),
-                        ),
-                        title: Text(
-                          sesion.usuario['name'] as String,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(sesion.usuario['email'] as String),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SwitchListTile(
-                      title: const Text('Modo oscuro'),
-                      subtitle: const Text(
-                        'Estética nocturna de alto contraste ARSOFT',
-                      ),
-                      value: tema.brightness == Brightness.dark,
-                      onChanged: (oscuro) => setState(
-                        () => _modo = oscuro ? ThemeMode.dark : ThemeMode.light,
-                      ),
-                    ),
-                    const Divider(height: 32),
-                    Text(
-                      'Color de acento corporativo',
-                      style: tema.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final (nombre, color) in const [
-                          ('Azul ARSOFT', ArsoftColors.electricBlue),
-                          ('Marino Profundo', Color(0xFF0A3673)),
-                          ('Cian Tech', Color(0xFF00A8E8)),
-                          ('Gris Acero', Color(0xFF455A64)),
-                        ])
-                          ChoiceChip(
-                            label: Text(nombre),
-                            selected: _color == color,
-                            onSelected: (_) {
-                              setState(() => _color = color);
-                            },
+          return StatefulBuilder(
+            builder: (context, setStateRuta) {
+              final tema = Theme.of(context);
+              final esOscuro = tema.brightness == Brightness.dark;
+              return DecoratedBox(
+                decoration: ArsoftColors.fondoDegradado(context, _color),
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  appBar: AppBar(title: const Text('Perfil y ajustes')),
+                  body: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: ListView(
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          Card(
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: _color.withValues(alpha: 0.18),
+                                foregroundColor: _color,
+                                child: const Icon(Icons.person),
+                              ),
+                              title: Text(
+                                sesion.usuario['name'] as String,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(sesion.usuario['email'] as String),
+                            ),
                           ),
-                      ],
+                          const SizedBox(height: 16),
+                          Card(
+                            child: SwitchListTile(
+                              title: const Text('Modo oscuro'),
+                              subtitle: const Text(
+                                'Cambiar entre estética clara y nocturna',
+                              ),
+                              value: esOscuro,
+                              onChanged: (oscuro) {
+                                setState(
+                                  () => _modo = oscuro
+                                      ? ThemeMode.dark
+                                      : ThemeMode.light,
+                                );
+                                setStateRuta(() {});
+                              },
+                            ),
+                          ),
+                          const Divider(height: 32),
+                          Text(
+                            'Color de ambiente y acento',
+                            style: tema.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              for (final (nombre, color) in const [
+                                ('Azul ARSOFT', ArsoftColors.electricBlue),
+                                ('Marino Profundo', Color(0xFF0A3673)),
+                                ('Cian Tech', Color(0xFF00A8E8)),
+                                ('Gris Acero', Color(0xFF455A64)),
+                              ])
+                                ChoiceChip(
+                                  avatar: CircleAvatar(
+                                    backgroundColor: color,
+                                    radius: 8,
+                                  ),
+                                  label: Text(nombre),
+                                  selected: _color == color,
+                                  selectedColor: color.withValues(alpha: 0.22),
+                                  side: BorderSide(
+                                    color: _color == color
+                                        ? color
+                                        : tema.colorScheme.outlineVariant,
+                                    width: _color == color ? 1.5 : 1,
+                                  ),
+                                  onSelected: (_) {
+                                    setState(() => _color = color);
+                                    setStateRuta(() {});
+                                  },
+                                ),
+                            ],
+                          ),
+                          const Divider(height: 40),
+                          OutlinedButton.icon(
+                            onPressed: () => _cerrar(caducada: false),
+                            icon: const Icon(Icons.logout),
+                            label: const Text('Cerrar sesión'),
+                          ),
+                        ],
+                      ),
                     ),
-                    const Divider(height: 40),
-                    OutlinedButton.icon(
-                      onPressed: () => _cerrar(caducada: false),
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Cerrar sesión'),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
@@ -182,9 +231,12 @@ class _AveriaAppState extends State<AveriaApp> {
         ? esquemaBase.copyWith(
             primary: _color,
             onPrimary: Colors.white,
-            primaryContainer: const Color(0xFF0B3B75),
+            primaryContainer: Color.alphaBlend(
+              _color.withValues(alpha: 0.35),
+              ArsoftColors.navySurface,
+            ),
             onPrimaryContainer: Colors.white,
-            secondary: ArsoftColors.cyanAccent,
+            secondary: _color,
             surface: ArsoftColors.navyDeep,
             surfaceContainerLow: const Color(0xFF061A36),
             surfaceContainer: ArsoftColors.navySurface,
@@ -192,9 +244,9 @@ class _AveriaAppState extends State<AveriaApp> {
             outlineVariant: ArsoftColors.slateBorder,
           )
         : esquemaBase.copyWith(
-            primary: ArsoftColors.navyDeep,
+            primary: _color,
             onPrimary: Colors.white,
-            primaryContainer: const Color(0xFFD6E8FF),
+            primaryContainer: _color.withValues(alpha: 0.16),
             onPrimaryContainer: ArsoftColors.navyDeep,
             secondary: _color,
             surface: ArsoftColors.iceBackground,
@@ -210,8 +262,8 @@ class _AveriaAppState extends State<AveriaApp> {
       scaffoldBackgroundColor: esquema.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: esOscuro
-            ? ArsoftColors.navySurface
-            : Colors.white,
+            ? ArsoftColors.navySurface.withValues(alpha: 0.9)
+            : Colors.white.withValues(alpha: 0.92),
         foregroundColor: esOscuro ? Colors.white : ArsoftColors.navyDeep,
         elevation: 0,
         scrolledUnderElevation: 1,
@@ -225,6 +277,9 @@ class _AveriaAppState extends State<AveriaApp> {
         surfaceTintColor: Colors.transparent,
       ),
       cardTheme: CardThemeData(
+        color: esOscuro
+            ? ArsoftColors.navySurface.withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.95),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
@@ -233,7 +288,7 @@ class _AveriaAppState extends State<AveriaApp> {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: esOscuro ? _color : ArsoftColors.navyDeep,
+          backgroundColor: _color,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
@@ -244,7 +299,9 @@ class _AveriaAppState extends State<AveriaApp> {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: esOscuro ? ArsoftColors.navyElevated : Colors.white,
+        fillColor: esOscuro
+            ? ArsoftColors.navyElevated
+            : Colors.white.withValues(alpha: 0.95),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: esquema.outlineVariant),
@@ -275,11 +332,13 @@ class _AveriaAppState extends State<AveriaApp> {
           ? Acceso(
               api: widget.api,
               aviso: _aviso,
+              colorAcento: _color,
               alEntrar: (sesion) => setState(() => _sesion = sesion),
             )
           : ChatScreen(
               api: widget.api,
               sesion: sesion,
+              colorAcento: _color,
               caducar: () => _cerrar(caducada: true),
               abrirAjustes: (context) => _ajustes(context, sesion),
             ),
@@ -292,10 +351,12 @@ class Acceso extends StatefulWidget {
     super.key,
     required this.api,
     required this.alEntrar,
+    required this.colorAcento,
     this.aviso,
   });
   final AveriaApi api;
   final ValueChanged<Sesion> alEntrar;
+  final Color colorAcento;
   final String? aviso;
 
   @override
@@ -360,18 +421,11 @@ class _AccesoState extends State<Acceso> {
     final tema = Theme.of(context);
     final esOscuro = tema.brightness == Brightness.dark;
     final aviso = _aviso ?? widget.aviso;
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: esOscuro
-                ? const [ArsoftColors.navyDeep, Color(0xFF021024)]
-                : const [Color(0xFFE8F1FC), ArsoftColors.iceBackground],
-          ),
-        ),
-        child: SafeArea(
+    return DecoratedBox(
+      decoration: ArsoftColors.fondoDegradado(context, widget.colorAcento),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -380,7 +434,7 @@ class _AccesoState extends State<Acceso> {
                 child: Card(
                   color: esOscuro
                       ? ArsoftColors.navySurface.withValues(alpha: 0.92)
-                      : Colors.white,
+                      : Colors.white.withValues(alpha: 0.96),
                   child: Padding(
                     padding: const EdgeInsets.all(28),
                     child: AutofillGroup(
@@ -404,7 +458,7 @@ class _AccesoState extends State<Acceso> {
                               'ASISTENTE DE DIAGNÓSTICO TÉCNICO · ARSOFT',
                               textAlign: TextAlign.center,
                               style: tema.textTheme.labelSmall?.copyWith(
-                                color: esOscuro ? ArsoftColors.cyanAccent : ArsoftColors.electricBlue,
+                                color: widget.colorAcento,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.1,
                               ),

@@ -10,11 +10,13 @@ class ChatScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.sesion,
+    required this.colorAcento,
     required this.caducar,
     required this.abrirAjustes,
   });
   final AveriaApi api;
   final Sesion sesion;
+  final Color colorAcento;
   final VoidCallback caducar;
   final ValueChanged<BuildContext> abrirAjustes;
 
@@ -257,175 +259,176 @@ class _ChatScreenState extends State<ChatScreen> {
     final colores = tema.colorScheme;
     final esOscuro = tema.brightness == Brightness.dark;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const LogoAveria(size: 32, borderRadius: 8),
-            const SizedBox(width: 10),
-            const Text(
-              'AverIA',
-              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.4),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: ArsoftColors.electricBlue.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: ArsoftColors.electricBlue.withValues(alpha: 0.4),
-                ),
-              ),
-              child: Text(
-                'ARSOFT',
-                style: tema.textTheme.labelSmall?.copyWith(
-                  color: esOscuro ? Colors.white : ArsoftColors.electricBlue,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ),
-          ],
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            tooltip: 'Nueva consulta',
-            icon: const Icon(Icons.add_comment_outlined),
-            onPressed: _ocupado ? null : _nuevo,
-          ),
-          if (_sesion.esAdmin)
-            IconButton(
-              tooltip: 'Administración',
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Administracion(
-                    api: _api,
-                    sesion: _sesion,
-                    caducar: widget.caducar,
-                  ),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: 'Perfil y ajustes',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => widget.abrirAjustes(context),
-          ),
-        ],
-      ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Column(
+    return DecoratedBox(
+      decoration: ArsoftColors.fondoDegradado(context, widget.colorAcento),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
-                child: Row(
-                  children: [
-                    const LogoAveria(size: 38, borderRadius: 10),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'AverIA',
-                            style: tema.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Diagnóstico Industrial',
-                            style: tema.textTheme.bodySmall?.copyWith(
-                              color: colores.secondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Actualizar historial',
-                      icon: const Icon(Icons.refresh),
-                      onPressed: _cargandoHistorial ? null : _recargar,
-                    ),
-                  ],
-                ),
+              const LogoAveria(size: 32, borderRadius: 8),
+              const SizedBox(width: 10),
+              const Text(
+                'AverIA',
+                style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.4),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _ocupado
-                        ? null
-                        : () {
-                            Navigator.pop(context);
-                            _nuevo();
-                          },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Nueva conversación'),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: widget.colorAcento.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: widget.colorAcento.withValues(alpha: 0.4),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              if (_cargandoHistorial) const LinearProgressIndicator(),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(12),
-                  children: [
-                    if (_falloHistorial)
-                      const ListTile(
-                        title: Text('No se pudo actualizar el historial.'),
-                      ),
-                    if (!_falloHistorial &&
-                        !_cargandoHistorial &&
-                        _historial.isEmpty)
-                      const ListTile(
-                        title: Text('Aún no tienes conversaciones.'),
-                      ),
-                    for (final chat in _historial)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          selectedTileColor: ArsoftColors.electricBlue
-                              .withValues(alpha: 0.16),
-                          selected: chat['id'] == _id,
-                          enabled: !_ocupado,
-                          leading: Icon(
-                            Icons.chat_bubble_outline,
-                            size: 19,
-                            color: chat['id'] == _id ? colores.secondary : null,
-                          ),
-                          title: Text(
-                            tituloChat(chat),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () {
-                            Navigator.pop(context);
-                            _abrir(chat);
-                          },
-                        ),
-                      ),
-                  ],
+                child: Text(
+                  'ARSOFT',
+                  style: tema.textTheme.labelSmall?.copyWith(
+                    color: esOscuro ? Colors.white : widget.colorAcento,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
             ],
           ),
+          centerTitle: true,
+          actions: [
+            IconButton(
+              tooltip: 'Nueva consulta',
+              icon: const Icon(Icons.add_comment_outlined),
+              onPressed: _ocupado ? null : _nuevo,
+            ),
+            if (_sesion.esAdmin)
+              IconButton(
+                tooltip: 'Administración',
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Administracion(
+                      api: _api,
+                      sesion: _sesion,
+                      caducar: widget.caducar,
+                    ),
+                  ),
+                ),
+              ),
+            IconButton(
+              tooltip: 'Perfil y ajustes',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => widget.abrirAjustes(context),
+            ),
+          ],
         ),
-      ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          color: esOscuro ? ArsoftColors.navyDeep : ArsoftColors.iceBackground,
+        drawer: Drawer(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+                  child: Row(
+                    children: [
+                      const LogoAveria(size: 38, borderRadius: 10),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'AverIA',
+                              style: tema.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Diagnóstico Industrial',
+                              style: tema.textTheme.bodySmall?.copyWith(
+                                color: colores.secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Actualizar historial',
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _cargandoHistorial ? null : _recargar,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _ocupado
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                              _nuevo();
+                            },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nueva conversación'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (_cargandoHistorial) const LinearProgressIndicator(),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      if (_falloHistorial)
+                        const ListTile(
+                          title: Text('No se pudo actualizar el historial.'),
+                        ),
+                      if (!_falloHistorial &&
+                          !_cargandoHistorial &&
+                          _historial.isEmpty)
+                        const ListTile(
+                          title: Text('Aún no tienes conversaciones.'),
+                        ),
+                      for (final chat in _historial)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            selectedTileColor: widget.colorAcento
+                                .withValues(alpha: 0.16),
+                            selected: chat['id'] == _id,
+                            enabled: !_ocupado,
+                            leading: Icon(
+                              Icons.chat_bubble_outline,
+                              size: 19,
+                              color: chat['id'] == _id
+                                  ? colores.secondary
+                                  : null,
+                            ),
+                            title: Text(
+                              tituloChat(chat),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () {
+                              Navigator.pop(context);
+                              _abrir(chat);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: SafeArea(
+        body: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 860),
@@ -439,7 +442,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: esOscuro ? ArsoftColors.navySurface : Colors.white,
+                        color: esOscuro
+                            ? ArsoftColors.navySurface.withValues(alpha: 0.9)
+                            : Colors.white.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: colores.outlineVariant),
                       ),
@@ -703,7 +708,9 @@ class _PantallaBienvenida extends StatelessWidget {
                           width: double.infinity,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: esOscuro ? Colors.white.withValues(alpha: 0.06) : Colors.white,
+                            color: esOscuro
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.white.withValues(alpha: 0.92),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: esOscuro
@@ -725,7 +732,9 @@ class _PantallaBienvenida extends StatelessWidget {
                                   ejemplo,
                                   style: tema.textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w500,
-                                    color: esOscuro ? Colors.white : ArsoftColors.navyDeep,
+                                    color: esOscuro
+                                        ? Colors.white
+                                        : ArsoftColors.navyDeep,
                                   ),
                                 ),
                               ),
@@ -733,7 +742,7 @@ class _PantallaBienvenida extends StatelessWidget {
                               Icon(
                                 Icons.arrow_forward_rounded,
                                 size: 16,
-                                color: colores.secondary.withOpacity(0.7),
+                                color: colores.secondary.withValues(alpha: 0.7),
                               ),
                             ],
                           ),
