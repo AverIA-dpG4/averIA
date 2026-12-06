@@ -20,3 +20,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/AverIA-light.png
+    - assets/icon/AverIA-dark.png
+    - assets/icon/AverIA-Icon-Light.png
+    - assets/icon/AverIA-Icon-Dark.png

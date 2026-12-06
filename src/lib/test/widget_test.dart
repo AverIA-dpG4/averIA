@@ -13,11 +13,13 @@ void main() {
   ) async {
     _pantallaMovil(tester);
     await tester.pumpWidget(const AveriaApp());
-    expect(find.text('AverIA'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
+    expect(find.bySemanticsLabel('AverIA'), findsOneWidget);
+    expect(find.text('Email corporativo'), findsOneWidget);
     expect(find.text('Contraseña'), findsOneWidget);
     expect(find.text('Iniciar sesión'), findsOneWidget);
-    await tester.tap(find.text('Registrarme'));
+    final registro = find.text('¿No tienes cuenta? Registrarme');
+    await tester.ensureVisible(registro);
+    await tester.tap(registro);
     await tester.pump();
     expect(find.text('Crear cuenta'), findsOneWidget);
     expect(find.text('Repite la contraseña'), findsOneWidget);
@@ -108,13 +110,24 @@ void main() {
     expect(find.byTooltip('Administración'), findsNothing);
     expect(find.byTooltip('Enviar pregunta'), findsOneWidget);
 
+    const ejemplo = '¿Qué significa el código HTM-0142 en V1.1 y en V2.0?';
+    await tester.ensureVisible(find.text(ejemplo));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ejemplo));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      ejemplo,
+    );
+    expect(chatCreado, isFalse);
+
     await tester.enterText(find.byType(TextField), '¿Qué indica HTM-0142?');
     await tester.pump();
     await tester.tap(find.byTooltip('Enviar pregunta'));
     await tester.pumpAndSettle();
     expect(find.text('Consulta la entrada de diagnóstico.'), findsOneWidget);
 
-    await tester.tap(find.text('Fuentes (1)'));
+    await tester.tap(find.text('Fuentes técnicas (1)'));
     await tester.pumpAndSettle();
     expect(find.text('[1] DOC-5 · rev. 3.0 · p. 7'), findsOneWidget);
     expect(find.text('Entrada de diagnóstico'), findsOneWidget);

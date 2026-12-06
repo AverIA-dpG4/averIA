@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'branding.dart';
 import 'chat.dart';
 
 void main() => runApp(const AveriaApp());
@@ -19,8 +20,8 @@ class _AveriaAppState extends State<AveriaApp> {
   final _navegador = GlobalKey<NavigatorState>();
   Sesion? _sesion;
   String? _aviso;
-  ThemeMode _modo = ThemeMode.system;
-  Color _color = const Color(0xFF005BB5);
+  ThemeMode _modo = ThemeMode.light;
+  Color _color = ArsoftColors.electricBlue;
 
   void _cerrar({required bool caducada}) {
     final sesion = _sesion;
@@ -39,71 +40,216 @@ class _AveriaAppState extends State<AveriaApp> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) {
-          final tema = Theme.of(context);
-          return Scaffold(
-            appBar: AppBar(title: const Text('Perfil y ajustes')),
-            body: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person)),
-                  title: Text(sesion.usuario['name'] as String),
-                  subtitle: Text(sesion.usuario['email'] as String),
-                ),
-                const Divider(),
-                SwitchListTile(
-                  title: const Text('Modo oscuro'),
-                  value: tema.brightness == Brightness.dark,
-                  onChanged: (oscuro) => setState(
-                    () => _modo = oscuro ? ThemeMode.dark : ThemeMode.light,
+          return StatefulBuilder(
+            builder: (context, setStateRuta) {
+              final tema = Theme.of(context);
+              final esOscuro = tema.brightness == Brightness.dark;
+              return DecoratedBox(
+                decoration: ArsoftColors.fondoDegradado(context, _color),
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  appBar: AppBar(title: const Text('Perfil y ajustes')),
+                  body: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: ListView(
+                        padding: const EdgeInsets.all(20),
+                        children: [
+                          Card(
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: _color.withValues(alpha: 0.18),
+                                foregroundColor: _color,
+                                child: const Icon(Icons.person),
+                              ),
+                              title: Text(
+                                sesion.usuario['name'] as String,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(sesion.usuario['email'] as String),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Card(
+                            child: SwitchListTile(
+                              title: const Text('Modo oscuro'),
+                              subtitle: const Text(
+                                'Cambiar entre estética clara y nocturna',
+                              ),
+                              value: esOscuro,
+                              onChanged: (oscuro) {
+                                setState(
+                                  () => _modo = oscuro
+                                      ? ThemeMode.dark
+                                      : ThemeMode.light,
+                                );
+                                setStateRuta(() {});
+                              },
+                            ),
+                          ),
+                          const Divider(height: 32),
+                          Text(
+                            'Color de ambiente y acento',
+                            style: tema.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              for (final (nombre, color) in const [
+                                ('Azul ARSOFT', ArsoftColors.electricBlue),
+                                ('Marino Profundo', Color(0xFF0A3673)),
+                                ('Cian Tech', Color(0xFF00A8E8)),
+                                ('Gris Acero', Color(0xFF455A64)),
+                              ])
+                                ChoiceChip(
+                                  avatar: CircleAvatar(
+                                    backgroundColor: color,
+                                    radius: 8,
+                                  ),
+                                  label: Text(nombre),
+                                  selected: _color == color,
+                                  selectedColor: color.withValues(alpha: 0.22),
+                                  side: BorderSide(
+                                    color: _color == color
+                                        ? color
+                                        : tema.colorScheme.outlineVariant,
+                                    width: _color == color ? 1.5 : 1,
+                                  ),
+                                  onSelected: (_) {
+                                    setState(() => _color = color);
+                                    setStateRuta(() {});
+                                  },
+                                ),
+                            ],
+                          ),
+                          const Divider(height: 40),
+                          OutlinedButton.icon(
+                            onPressed: () => _cerrar(caducada: false),
+                            icon: const Icon(Icons.logout),
+                            label: const Text('Cerrar sesión'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (nombre, color) in const [
-                      ('Azul ARSOFT', Color(0xFF005BB5)),
-                      ('Azul marino', Color(0xFF0A2463)),
-                      ('Cian', Color(0xFF00A8E8)),
-                      ('Gris acero', Color(0xFF455A64)),
-                    ])
-                      ChoiceChip(
-                        label: Text(nombre),
-                        selected: _color == color,
-                        onSelected: (_) {
-                          setState(() => _color = color);
-                        },
-                      ),
-                  ],
-                ),
-                const Divider(height: 40),
-                OutlinedButton.icon(
-                  onPressed: () => _cerrar(caducada: false),
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Cerrar sesión'),
-                ),
-              ],
-            ),
+              );
+            },
           );
         },
       ),
     );
   }
 
-  ThemeData _tema(Brightness brillo) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: _color, brightness: brillo),
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
-    ),
-  );
+  ThemeData _tema(Brightness brillo) {
+    final esOscuro = brillo == Brightness.dark;
+    final esquemaBase = ColorScheme.fromSeed(
+      seedColor: _color,
+      brightness: brillo,
+    );
+
+    final esquema = esOscuro
+        ? esquemaBase.copyWith(
+            primary: _color,
+            onPrimary: Colors.white,
+            primaryContainer: Color.alphaBlend(
+              _color.withValues(alpha: 0.35),
+              ArsoftColors.navySurface,
+            ),
+            onPrimaryContainer: Colors.white,
+            secondary: _color,
+            surface: ArsoftColors.navyDeep,
+            surfaceContainerLow: const Color(0xFF061A36),
+            surfaceContainer: ArsoftColors.navySurface,
+            surfaceContainerHigh: ArsoftColors.navyElevated,
+            outlineVariant: ArsoftColors.slateBorder,
+          )
+        : esquemaBase.copyWith(
+            primary: _color,
+            onPrimary: Colors.white,
+            primaryContainer: _color.withValues(alpha: 0.16),
+            onPrimaryContainer: ArsoftColors.navyDeep,
+            secondary: _color,
+            surface: ArsoftColors.iceBackground,
+            surfaceContainerLow: Colors.white,
+            surfaceContainer: Colors.white,
+            surfaceContainerHigh: const Color(0xFFE8EEF6),
+            outlineVariant: const Color(0xFFCBD5E1),
+          );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: esquema,
+      scaffoldBackgroundColor: esquema.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: esOscuro
+            ? ArsoftColors.navySurface.withValues(alpha: 0.9)
+            : Colors.white.withValues(alpha: 0.92),
+        foregroundColor: esOscuro ? Colors.white : ArsoftColors.navyDeep,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        surfaceTintColor: Colors.transparent,
+        shape: Border(
+          bottom: BorderSide(color: esquema.outlineVariant, width: 1),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: esOscuro ? ArsoftColors.navySurface : Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      cardTheme: CardThemeData(
+        color: esOscuro
+            ? ArsoftColors.navySurface.withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.95),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: esquema.outlineVariant, width: 1),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: _color,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: esOscuro
+            ? ArsoftColors.navyElevated
+            : Colors.white.withValues(alpha: 0.95),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: esquema.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: esquema.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: _color, width: 1.8),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final sesion = _sesion;
     return MaterialApp(
-      title: 'AverIA',
+      title: 'AverIA · ARSOFT',
       navigatorKey: _navegador,
       debugShowCheckedModeBanner: false,
       themeMode: _modo,
@@ -113,11 +259,13 @@ class _AveriaAppState extends State<AveriaApp> {
           ? Acceso(
               api: widget.api,
               aviso: _aviso,
+              colorAcento: _color,
               alEntrar: (sesion) => setState(() => _sesion = sesion),
             )
           : ChatScreen(
               api: widget.api,
               sesion: sesion,
+              colorAcento: _color,
               caducar: () => _cerrar(caducada: true),
               abrirAjustes: (context) => _ajustes(context, sesion),
             ),
@@ -130,10 +278,12 @@ class Acceso extends StatefulWidget {
     super.key,
     required this.api,
     required this.alEntrar,
+    required this.colorAcento,
     this.aviso,
   });
   final AveriaApi api;
   final ValueChanged<Sesion> alEntrar;
+  final Color colorAcento;
   final String? aviso;
 
   @override
@@ -196,167 +346,188 @@ class _AccesoState extends State<Acceso> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final esOscuro = tema.brightness == Brightness.dark;
     final aviso = _aviso ?? widget.aviso;
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              tema.colorScheme.surface,
-              tema.colorScheme.primaryContainer,
-            ],
-          ),
-        ),
-        child: SafeArea(
+    return DecoratedBox(
+      decoration: ArsoftColors.fondoDegradado(context, widget.colorAcento),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: AutofillGroup(
-                  child: Form(
-                    key: _formulario,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Icon(
-                          Icons.engineering,
-                          size: 72,
-                          color: tema.colorScheme.primary,
-                        ),
-                        Text(
-                          'AverIA',
-                          textAlign: TextAlign.center,
-                          style: tema.textTheme.displaySmall,
-                        ),
-                        const SizedBox(height: 24),
-                        if (_registro) ...[
-                          TextFormField(
-                            controller: _nombre,
-                            enabled: !_ocupado,
-                            autofillHints: const [AutofillHints.name],
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre',
-                            ),
-                            validator: (v) => v!.trim().isEmpty
-                                ? 'Introduce tu nombre.'
-                                : null,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        TextFormField(
-                          controller: _email,
-                          enabled: !_ocupado,
-                          autofillHints: const [
-                            AutofillHints.username,
-                            AutofillHints.email,
-                          ],
-                          textInputAction: TextInputAction.next,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(labelText: 'Email'),
-                          validator: (v) =>
-                              RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                  .hasMatch(v!.trim())
-                              ? null
-                              : 'Introduce un email válido.',
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _clave,
-                          enabled: !_ocupado,
-                          obscureText: !_mostrarClave,
-                          autofillHints: [
-                            _registro
-                                ? AutofillHints.newPassword
-                                : AutofillHints.password,
-                          ],
-                          textInputAction: _registro
-                              ? TextInputAction.next
-                              : TextInputAction.done,
-                          onFieldSubmitted: (_) {
-                            if (!_registro) _enviar();
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'Contraseña',
-                            suffixIcon: IconButton(
-                              tooltip: _mostrarClave
-                                  ? 'Ocultar contraseña'
-                                  : 'Mostrar contraseña',
-                              onPressed: () => setState(
-                                () => _mostrarClave = !_mostrarClave,
-                              ),
-                              icon: Icon(
-                                _mostrarClave
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Card(
+                  color: esOscuro
+                      ? ArsoftColors.navySurface.withValues(alpha: 0.92)
+                      : Colors.white.withValues(alpha: 0.96),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: AutofillGroup(
+                      child: Form(
+                        key: _formulario,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Center(child: LogoAveria.completo()),
+                            Text(
+                              'ASISTENTE DE DIAGNÓSTICO TÉCNICO · ARSOFT',
+                              textAlign: TextAlign.center,
+                              style: tema.textTheme.labelSmall?.copyWith(
+                                color: widget.colorAcento,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.1,
                               ),
                             ),
-                          ),
-                          validator: (v) {
-                            if (v!.isEmpty) return 'Introduce tu contraseña.';
-                            if (_registro && v.runes.length < 8) {
-                              return 'Usa al menos 8 caracteres.';
-                            }
-                            return null;
-                          },
-                        ),
-                        if (_registro) ...[
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _repetir,
-                            enabled: !_ocupado,
-                            obscureText: !_mostrarClave,
-                            onFieldSubmitted: (_) => _enviar(),
-                            decoration: const InputDecoration(
-                              labelText: 'Repite la contraseña',
+                            const SizedBox(height: 28),
+                            if (_registro) ...[
+                              TextFormField(
+                                controller: _nombre,
+                                enabled: !_ocupado,
+                                autofillHints: const [AutofillHints.name],
+                                textInputAction: TextInputAction.next,
+                                decoration: const InputDecoration(
+                                  labelText: 'Nombre',
+                                  prefixIcon: Icon(Icons.badge_outlined),
+                                ),
+                                validator: (v) => v!.trim().isEmpty
+                                    ? 'Introduce tu nombre.'
+                                    : null,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            TextFormField(
+                              controller: _email,
+                              enabled: !_ocupado,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
+                              textInputAction: TextInputAction.next,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'Email corporativo',
+                                prefixIcon: Icon(Icons.alternate_email),
+                              ),
+                              validator: (v) =>
+                                  RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                      .hasMatch(v!.trim())
+                                  ? null
+                                  : 'Introduce un email válido.',
                             ),
-                            validator: (v) => v != _clave.text
-                                ? 'Las contraseñas no coinciden.'
-                                : null,
-                          ),
-                        ],
-                        if (aviso != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(aviso),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _clave,
+                              enabled: !_ocupado,
+                              obscureText: !_mostrarClave,
+                              autofillHints: [
+                                _registro
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              textInputAction: _registro
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onFieldSubmitted: (_) {
+                                if (!_registro) _enviar();
+                              },
+                              decoration: InputDecoration(
+                                labelText: 'Contraseña',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: _mostrarClave
+                                      ? 'Ocultar contraseña'
+                                      : 'Mostrar contraseña',
+                                  onPressed: () => setState(
+                                    () => _mostrarClave = !_mostrarClave,
+                                  ),
+                                  icon: Icon(
+                                    _mostrarClave
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
+                                ),
+                              ),
+                              validator: (v) {
+                                if (v!.isEmpty) {
+                                  return 'Introduce tu contraseña.';
+                                }
+                                if (_registro && v.runes.length < 8) {
+                                  return 'Usa al menos 8 caracteres.';
+                                }
+                                return null;
+                              },
                             ),
-                          ),
-                        const SizedBox(height: 20),
-                        FilledButton(
-                          onPressed: _ocupado ? null : _enviar,
-                          child: Text(
-                            _ocupado
-                                ? 'Conectando…'
-                                : (_registro
-                                      ? 'Crear cuenta'
-                                      : 'Iniciar sesión'),
-                          ),
+                            if (_registro) ...[
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _repetir,
+                                enabled: !_ocupado,
+                                obscureText: !_mostrarClave,
+                                onFieldSubmitted: (_) => _enviar(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Repite la contraseña',
+                                  prefixIcon: Icon(Icons.lock_reset),
+                                ),
+                                validator: (v) => v != _clave.text
+                                    ? 'Las contraseñas no coinciden.'
+                                    : null,
+                              ),
+                            ],
+                            if (aviso != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 14),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: tema.colorScheme.errorContainer
+                                        .withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      aviso,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 22),
+                            FilledButton(
+                              onPressed: _ocupado ? null : _enviar,
+                              child: Text(
+                                _ocupado
+                                    ? 'Conectando…'
+                                    : (_registro
+                                          ? 'Crear cuenta'
+                                          : 'Iniciar sesión'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: _ocupado
+                                  ? null
+                                  : () {
+                                      _formulario.currentState?.reset();
+                                      _clave.clear();
+                                      _repetir.clear();
+                                      setState(() {
+                                        _registro = !_registro;
+                                        _aviso = null;
+                                        _mostrarClave = false;
+                                      });
+                                    },
+                              child: Text(
+                                _registro
+                                    ? 'Volver al inicio de sesión'
+                                    : '¿No tienes cuenta? Registrarme',
+                              ),
+                            ),
+                          ],
                         ),
-                        TextButton(
-                          onPressed: _ocupado
-                              ? null
-                              : () {
-                                  _formulario.currentState?.reset();
-                                  _clave.clear();
-                                  _repetir.clear();
-                                  setState(() {
-                                    _registro = !_registro;
-                                    _aviso = null;
-                                    _mostrarClave = false;
-                                  });
-                                },
-                          child: Text(
-                            _registro
-                                ? 'Volver al inicio de sesión'
-                                : 'Registrarme',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
