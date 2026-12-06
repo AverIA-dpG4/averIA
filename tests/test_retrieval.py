@@ -117,6 +117,35 @@ def test_uses_supplied_collection_and_model_with_vehicle_version(tmp_path, monke
     assert [result["source"]["page_start"] for result in results] == [2]
 
 
+def test_prioritizes_named_procedure_section_over_introductory_excerpt(tmp_path):
+    class FakeModel:
+        def encode(self, text, **kwargs):
+            return [1.0, 0.0]
+
+    pages = [
+        {"page_number": 1, "text": "## HTM240-PRC-012 — Prueba funcional\n"
+         "**Versión:** 3.0\n### Aplicabilidad\nV2.0\n"
+         "### Objetivo\nVerificación final del vehículo V2.0 tras la prueba funcional."},
+        {"page_number": 2, "text": "### Verificación final\nConfirmar AZUR-47 en el registro exportado."},
+    ]
+    chunks = TextChunker().create_chunks(pages, str(tmp_path / "manual.pdf"))
+    collection = open_index(tmp_path / "chroma", create=True)
+    collection.add(
+        ids=[chunk["chunk_id"] for chunk in chunks],
+        documents=[chunk["text"] for chunk in chunks],
+        metadatas=[serialize_metadata(chunk["metadata"]) for chunk in chunks],
+        embeddings=[[1.0, 0.0], [0.0, 1.0]],
+    )
+
+    results = search.hybrid_search(
+        "Según PRC-012, ¿qué verificacion final corresponde al vehículo V2.0?",
+        collection=collection, model=FakeModel(), version="V2.0", max_distance=0.75, top_k=1,
+    )
+
+    assert results[0]["source"]["page_start"] == 2
+    assert "Confirmar AZUR-47" in results[0]["text"]
+
+
 def test_index_if_needed_skips_unchanged_pdf(tmp_path, monkeypatch):
     from src.ingest import PDFIngestor
 

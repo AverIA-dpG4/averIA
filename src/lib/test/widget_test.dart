@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:averia_app/api.dart';
 import 'package:averia_app/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -30,7 +31,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Inicia sesión, envía una pregunta y muestra la fuente', (
+  testWidgets('Rota preguntas y muestra Markdown y la revisión citada', (
     tester,
   ) async {
     _pantallaMovil(tester);
@@ -75,7 +76,7 @@ void main() {
               'assistant_message': {
                 'id': 11,
                 'sender': 'assistant',
-                'content': 'Consulta la entrada de diagnóstico.',
+                'content': 'Consulta la **entrada de diagnóstico**.',
                 'sources': [
                   {
                     'doc_code': 'DOC-5',
@@ -110,7 +111,27 @@ void main() {
     expect(find.byTooltip('Administración'), findsNothing);
     expect(find.byTooltip('Enviar pregunta'), findsOneWidget);
 
-    const ejemplo = '¿Qué significa el código HTM-0142 en V1.1 y en V2.0?';
+    final banco = jsonDecode(
+      await rootBundle.loadString('assets/sugerencias.json'),
+    ) as List;
+    Set<String> visibles() => banco
+        .cast<String>()
+        .where(
+          (pregunta) => find.byKey(ValueKey(pregunta)).evaluate().isNotEmpty,
+        )
+        .toSet();
+    final primerGrupo = visibles();
+    expect(primerGrupo, hasLength(4));
+    final otras = find.text('Ver otras preguntas');
+    await tester.ensureVisible(otras);
+    await tester.pumpAndSettle();
+    await tester.tap(otras);
+    await tester.pumpAndSettle();
+    final segundoGrupo = visibles();
+    expect(segundoGrupo, hasLength(4));
+    expect(primerGrupo.intersection(segundoGrupo), isEmpty);
+
+    final ejemplo = segundoGrupo.first;
     await tester.ensureVisible(find.text(ejemplo));
     await tester.pumpAndSettle();
     await tester.tap(find.text(ejemplo));
@@ -125,7 +146,22 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Enviar pregunta'));
     await tester.pumpAndSettle();
-    expect(find.text('Consulta la entrada de diagnóstico.'), findsOneWidget);
+    final respuesta = find.byWidgetPredicate(
+      (widget) =>
+          widget is SelectableText &&
+          widget.textSpan?.toPlainText() ==
+              'Consulta la entrada de diagnóstico.',
+    );
+    expect(respuesta, findsOneWidget);
+    final texto = tester.widget<SelectableText>(respuesta).textSpan!;
+    var negrita = false;
+    texto.visitChildren((span) {
+      if (span is TextSpan && span.text == 'entrada de diagnóstico') {
+        negrita = span.style?.fontWeight == FontWeight.bold;
+      }
+      return true;
+    });
+    expect(negrita, isTrue);
 
     await tester.tap(find.text('Fuentes técnicas (1)'));
     await tester.pumpAndSettle();

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'admin.dart';
 import 'api.dart';
@@ -25,9 +28,12 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  static const _sugerenciasPorGrupo = 4;
   final _texto = TextEditingController();
   List<Datos> _historial = [];
   List<Datos> _mensajes = [];
+  List<String> _sugerencias = [];
+  int _grupoSugerencias = 0;
   Datos? _chat;
   bool _ocupado = false;
   bool _enviando = false;
@@ -44,6 +50,35 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _recargar();
+    _cargarSugerencias();
+  }
+
+  Future<void> _cargarSugerencias() async {
+    try {
+      final contenido = await rootBundle.loadString('assets/sugerencias.json');
+      final datos = jsonDecode(contenido);
+      if (datos is! List) throw const FormatException('Se esperaba una lista.');
+      final sugerencias =
+          datos
+              .whereType<String>()
+              .map((texto) => texto.trim())
+              .where((texto) => texto.isNotEmpty && texto.runes.length <= 4000)
+              .toSet()
+              .toList()
+            ..shuffle();
+      if (mounted) setState(() => _sugerencias = sugerencias);
+    } on FormatException catch (error) {
+      debugPrint('No se pudieron leer las sugerencias: $error');
+    } on FlutterError catch (error) {
+      debugPrint('No se pudieron cargar las sugerencias: $error');
+    }
+  }
+
+  bool get _hayMasSugerencias => _sugerencias.length > _sugerenciasPorGrupo;
+
+  void _cambiarGrupo() {
+    final siguiente = _grupoSugerencias + _sugerenciasPorGrupo;
+    _grupoSugerencias = siguiente < _sugerencias.length ? siguiente : 0;
   }
 
   @override
@@ -123,6 +158,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _chat = chat;
         _mensajes = [];
         _falloLectura = false;
+        _cambiarGrupo();
       });
       _recargar();
     } on ErrorApi catch (e) {
@@ -498,6 +534,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         : _mensajes.isEmpty
                         ? _PantallaBienvenida(
                             enviando: _enviando,
+                            sugerencias: _sugerencias
+                                .skip(_grupoSugerencias)
+                                .take(_sugerenciasPorGrupo),
+                            cambiarSugerencias: _hayMasSugerencias && !_ocupado
+                                ? () => setState(_cambiarGrupo)
+                                : null,
                             alSeleccionarEjemplo: _ocupado
                                 ? null
                                 : (pregunta) {
@@ -618,17 +660,14 @@ class _ChatScreenState extends State<ChatScreen> {
 class _PantallaBienvenida extends StatelessWidget {
   const _PantallaBienvenida({
     required this.enviando,
+    required this.sugerencias,
+    this.cambiarSugerencias,
     this.alSeleccionarEjemplo,
   });
   final bool enviando;
+  final Iterable<String> sugerencias;
+  final VoidCallback? cambiarSugerencias;
   final ValueChanged<String>? alSeleccionarEjemplo;
-
-  static const _ejemplos = [
-    'Según HTM240-PRC-001, ¿qué componente se inspecciona para comprobar el nivel y cuál es el rango correcto?',
-    'Si el nivel está por debajo de MIN, ¿qué hago antes de reponer y cuándo compruebo que el nivel se mantiene estable?',
-    'Según el plan vigente, ¿cada cuánto se comprueba el electroventilador y qué procedimiento se aplica?',
-    '¿Qué significa el código HTM-0142 en V1.1 y en V2.0?',
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -679,22 +718,25 @@ class _PantallaBienvenida extends StatelessWidget {
                 color: esOscuro ? Colors.white70 : Colors.black54,
               ),
             ),
-            const SizedBox(height: 28),
-            Text(
-              'PREGUNTAS DE PRUEBA',
-              style: tema.textTheme.labelSmall?.copyWith(
-                color: colores.secondary,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
+            if (sugerencias.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              Text(
+                'PREGUNTAS SUGERIDAS',
+                style: tema.textTheme.labelSmall?.copyWith(
+                  color: colores.secondary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
               child: Column(
                 children: [
-                  for (final ejemplo in _ejemplos)
+                  for (final ejemplo in sugerencias)
                     Padding(
+                      key: ValueKey(ejemplo),
                       padding: const EdgeInsets.only(bottom: 8),
                       child: InkWell(
                         onTap: alSeleccionarEjemplo == null
@@ -745,6 +787,12 @@ class _PantallaBienvenida extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ),
+                  if (cambiarSugerencias != null)
+                    TextButton.icon(
+                      onPressed: cambiarSugerencias,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Ver otras preguntas'),
                     ),
                 ],
               ),

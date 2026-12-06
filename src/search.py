@@ -3,6 +3,7 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
+from unicodedata import combining, normalize
 
 from .chunk_utils import ALL_VERSIONS, extract_document_revisions, extract_refs
 from .config import DB_PATH
@@ -13,6 +14,7 @@ ENTITY_TYPES = {"component", "dtc", "indicator", "case"}
 SPECIFIC_CATALOGS = {"CAT", "DIA", "DTC", "ADV"}
 # Nombre abreviado del CMP-02 y su prueba funcional en el corpus ThermoDrive.
 AUXILIARY_PUMP_A = re.compile(r"\bbomba\s+(?:el[eé]ctrica\s+)?auxiliar\s+a\b(?!\s+\d)", re.I)
+PROCEDURE_SECTION = re.compile(r"^([^\W\d_][^:\n]+):[^\S\n]*$", re.MULTILINE)
 
 
 def _reference_keys(metadata):
@@ -44,9 +46,22 @@ def _source(fragment):
     }
 
 
-def _select_fragments(fragments, ranking, references, top_k, *, all_vehicle_versions=False):
+def _normalize_section(text):
+    normalized = normalize("NFD", " ".join(text.casefold().split()))
+    return "".join(char for char in normalized if not combining(char))
+
+
+def _matches_procedure_section(text, question):
+    return any(
+        re.search(rf"\b{re.escape(_normalize_section(heading))}\b", question)
+        for heading in PROCEDURE_SECTION.findall(text)
+    )
+
+
+def _select_fragments(fragments, ranking, references, top_k, *, question, all_vehicle_versions=False):
     # Use the hybrid ranking to break ties between parts of a document.
     rank_by_id = {chunk_id: rank for rank, chunk_id in enumerate(ranking)}
+    section_question = _normalize_section(question)
     targets = defaultdict(list)
     bulletins = defaultdict(list)
     for chunk_id, fragment in fragments.items():
@@ -79,6 +94,10 @@ def _select_fragments(fragments, ranking, references, top_k, *, all_vehicle_vers
     for ref in references:
         ids, is_general = resolve(ref)
         direct_matches = by_relevance(ids)
+        if ref.startswith("HTM240-PRC-"):
+            direct_matches.sort(key=lambda chunk_id: not _matches_procedure_section(
+                fragments[chunk_id]["text"], section_question,
+            ))
         relation = "general_document_reference" if is_general else "question_reference"
         if all_vehicle_versions and ref.startswith("HTM240-"):
             first_by_revision = {}
@@ -244,7 +263,8 @@ def hybrid_search(
     if AUXILIARY_PUMP_A.search(question_text):
         references = list(dict.fromkeys([*references, "HTM240-PRC-003"]))
     return _select_fragments(
-        fragments, ranking, references, top_k, all_vehicle_versions=not version and not include_replaced,
+        fragments, ranking, references, top_k, question=question_text,
+        all_vehicle_versions=not version and not include_replaced,
     )
 
 

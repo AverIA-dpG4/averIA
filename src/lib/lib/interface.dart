@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'api.dart';
 import 'branding.dart';
@@ -16,6 +17,7 @@ class Burbuja extends StatelessWidget {
     final tema = Theme.of(context);
     final esOscuro = tema.brightness == Brightness.dark;
     final delUsuario = mensaje['sender'] == 'user';
+    final contenido = mensaje['content'] as String;
     final fuentes = (mensaje['sources'] as List?)?.cast<Datos>() ?? [];
     final fondoFuentes = tema.colorScheme.surface.withValues(alpha: 0.55);
     final bordeFuentes = RoundedRectangleBorder(
@@ -71,13 +73,23 @@ class Burbuja extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SelectableText(
-                  mensaje['content'] as String,
-                  style: tema.textTheme.bodyMedium?.copyWith(
-                    height: 1.45,
-                    color: delUsuario ? Colors.white : null,
+                if (delUsuario)
+                  SelectableText(
+                    contenido,
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      height: 1.45,
+                      color: Colors.white,
+                    ),
+                  )
+                else
+                  MarkdownBody(
+                    data: contenido,
+                    selectable: true,
+                    styleSheet: MarkdownStyleSheet(
+                      p: tema.textTheme.bodyMedium?.copyWith(height: 1.45),
+                    ),
+                    imageBuilder: (_, _, alt) => Text(alt ?? ''),
                   ),
-                ),
                 if (mensaje['error'] case final String error) ...[
                   const SizedBox(height: 8),
                   Text(error, style: TextStyle(color: tema.colorScheme.error)),
