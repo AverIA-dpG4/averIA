@@ -67,6 +67,26 @@ def bullet_fields(lines: List[str]) -> Dict[str, str]:
 
 
 DOC_TYPES = "MAN|CAT|OPE|MNT|PRC|DIA|DTC|ADV|SEG|BOL|HIS|ESQ|DIC"
+DOCUMENT_CODE = rf"(?:HTM240-)?(?P<code>(?:{DOC_TYPES})-\d{{3}})\b"
+REVISION_LABEL = r"(?:revisi[oó]n|rev\.|versi[oó]n(?:\s+del\s+(?:documento|procedimiento))?)"
+REVISION_NUMBER = r"v?(?P<revision>\d+\.\d+)\b"
+DOCUMENT_REVISIONS = (
+    re.compile(rf"\b{DOCUMENT_CODE}(?:\s*@\s*|[\s,:]+{REVISION_LABEL}[\s:]*){REVISION_NUMBER}", re.I),
+    re.compile(
+        rf"\b{REVISION_LABEL}[\s:]+{REVISION_NUMBER}\s+"
+        rf"(?:de(?:l\s+(?:documento|procedimiento))?\s+){DOCUMENT_CODE}",
+        re.I,
+    ),
+)
+
+
+def extract_document_revisions(text: str) -> dict[str, set[str]]:
+    revisions: dict[str, set[str]] = {}
+    for pattern in DOCUMENT_REVISIONS:
+        for match in pattern.finditer(text):
+            code = f"HTM240-{match['code'].upper()}"
+            revisions.setdefault(code, set()).add(match["revision"])
+    return revisions
 
 
 def extract_refs(text: str, exclude=()) -> List[str]:

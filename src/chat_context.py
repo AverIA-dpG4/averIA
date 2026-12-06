@@ -3,12 +3,13 @@
 import re
 from dataclasses import dataclass
 
-from .chunk_utils import ALL_VERSIONS
+from .chunk_utils import ALL_VERSIONS, DOCUMENT_REVISIONS
 
 
 VERSION_NUMBER = r"\d{1,2}\.\d{1,2}"
 BARE_VERSION = re.compile(
-    rf"(?:es\s+)?(?:(?:la\s+)?versi[oó]n\s+)?v?({VERSION_NUMBER})[.!]?",
+    rf"¿?\s*(?:y\s+)?(?:(?:en|para)\s+)?(?:es\s+)?"
+    rf"(?:(?:la\s+)?versi[oó]n\s+)?v?({VERSION_NUMBER})[.!?]?",
     re.I,
 )
 TAGGED_VERSION = re.compile(rf"\bv\s*({VERSION_NUMBER})(?![\w.]\d|\w)", re.I)
@@ -19,7 +20,8 @@ VEHICLE_VERSION = re.compile(
     re.I,
 )
 DOCUMENT_VERSION = re.compile(
-    rf"\b(?:versi[oó]n (?:del procedimiento|del documento)|(?:HTM240-)?[A-Z]+-\d{{3}}\s+versi[oó]n)"
+    rf"\b(?:revisi[oó]n|rev\.|versi[oó]n (?:del procedimiento|del documento)"
+    rf"|(?:HTM240-)?[A-Z]+-\d{{3}}[\s,:]+versi[oó]n)"
     rf"\s*:?\s*v?{VERSION_NUMBER}\b",
     re.I,
 )
@@ -46,6 +48,14 @@ def _short_detail(history, index, text):
         and "¿" not in text
         and not re.match(r"^(?:qu[eé]|cu[aá]l(?:es)?|c[oó]mo|dime|explica)\b", text, re.I)
     )
+
+
+def _mentioned_vehicle_versions(question):
+    for pattern in DOCUMENT_REVISIONS:
+        question = pattern.sub("", question)
+    vehicle_text = DOCUMENT_VERSION.sub("", question)
+    matches = [*TAGGED_VERSION.findall(vehicle_text), *VEHICLE_VERSION.findall(vehicle_text)]
+    return tuple(dict.fromkeys(f"V{number}" for number in matches))
 
 
 def resolve_question(content, history, default_version):
@@ -77,10 +87,12 @@ def resolve_question(content, history, default_version):
     if details:
         question += "\nDatos confirmados por el usuario: " + "; ".join(reversed(details))
 
-    if not versions:
-        vehicle_text = DOCUMENT_VERSION.sub("", question)
-        matches = [*TAGGED_VERSION.findall(vehicle_text), *VEHICLE_VERSION.findall(vehicle_text)]
-        versions = tuple(dict.fromkeys(f"V{number}" for number in matches))
+    mentioned = _mentioned_vehicle_versions(question)
+    if versions:
+        if mentioned and mentioned != versions:
+            question += f"\nVersión del vehículo para esta consulta: {versions[0]}."
+    else:
+        versions = mentioned
         if (default_version and len(versions) == 1
                 and versions[0] in ALL_VERSIONS and versions[0] != default_version):
             return SearchTurn(

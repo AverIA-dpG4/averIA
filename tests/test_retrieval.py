@@ -176,6 +176,27 @@ def test_vehicle_filter_uses_latest_explicitly_applicable_historical_revision(tm
         def encode(self, text, **kwargs):
             return [1.0, 0.0]
 
-    for version, revision in ((None, "3.0"), ("V1.0", "1.1"), ("V1.1", "1.1"), ("V2.0", "3.0")):
+    for version, revision in (("V1.0", "1.1"), ("V1.1", "1.1"), ("V2.0", "3.0")):
         results = search.hybrid_search("PRC-003", version=version, collection=collection, model=FakeModel())
         assert [result["source"]["document_version"] for result in results] == [revision]
+
+    all_versions = search.hybrid_search("PRC-003", collection=collection, model=FakeModel())
+    assert {
+        r["source"]["document_version"]: (r["source"]["status"], r["source"]["applicable_versions"])
+        for r in all_versions
+    } == {
+        "1.1": ("current", ["V1.0", "V1.1"]),
+        "3.0": ("current", ["V2.0"]),
+    }
+
+    # La revisión más alta gana incluso si un índice antiguo conserva dos marcas globales de vigencia.
+    collection.update(ids=["1.0"], metadatas=[{"status": "current"}])
+    active = search.hybrid_search("PRC-003", version="V1.0", collection=collection, model=FakeModel())
+    assert {r["source"]["document_version"] for r in active} == {"1.1"}
+    collection.update(ids=["1.0"], metadatas=[{"status": "replaced"}])
+
+    historical = search.hybrid_search("PRC-003 revisión 1.0", include_replaced=True,
+                                      collection=collection, model=FakeModel())
+    assert [(r["source"]["document_version"], r["source"]["status"]) for r in historical] == [
+        ("1.0", "replaced"),
+    ]

@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from threading import Lock
@@ -20,6 +21,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import file_manager
 from .auth_routes import AdminUser, CurrentUser, handle_validation_error, router as accounts_router
 from .chat_context import SearchTurn, resolve_question
+from .chunk_utils import ALL_VERSIONS, extract_document_revisions, extract_refs
 from .config import DB_PATH
 from .database import conversations
 from .database.db import get_default_db_path, initialize_database
@@ -236,8 +238,53 @@ def _retrieve_turn(turn: SearchTurn, *, index_path: str | Path, top_k: int = MAX
             for source in _find_sources(
                 turn.question, vehicle_version=scope, index_path=index_path, top_k=limit,
             ):
-                sources.setdefault(source["chunk_id"], source)
+                chunk_id = source["chunk_id"]
+                if chunk_id not in sources:
+                    sources[chunk_id] = source
+                    continue
+                previous = sources[chunk_id]
+                covered = set(previous.get("applicable_versions", ())) | set(source.get("applicable_versions", ()))
+                sources[chunk_id] = {
+                    **previous,
+                    "applicable_versions": [version for version in ALL_VERSIONS if version in covered],
+                }
     return list(sources.values())
+
+
+def _check_revision_scope(turn: SearchTurn, sources: list[dict]) -> dict | None:
+    sources_by_doc = {}
+    for source in sources:
+        if revision := source.get("document_version"):
+            revisions = sources_by_doc.setdefault(source["doc_code"], {})
+            revisions.setdefault(revision, set()).update(source.get("applicable_versions", ()))
+
+    requested = extract_document_revisions(turn.question)
+    for code, revisions in requested.items():
+        if missing := revisions - sources_by_doc.get(code, {}).keys():
+            return {
+                "status": "insufficient_evidence",
+                "text": f"No encontré las revisiones solicitadas de {code} "
+                        f"({', '.join(sorted(missing))}) para la versión consultada.",
+            }
+
+    if turn.versions or re.search(
+        r"\b(?:compara\w*|diferencias|qu[eé] cambia|cada versi[oó]n)\b", turn.question, re.I,
+    ):
+        return None
+    for reference in extract_refs(turn.question):
+        code = reference.split(">", 1)[0]
+        revisions = sources_by_doc.get(code, {})
+        if len(revisions) > 1:
+            choices = [
+                f"rev. {revision} para {', '.join(v for v in ALL_VERSIONS if v in versions)}"
+                for revision, versions in sorted(revisions.items())
+            ]
+            return {
+                "status": "needs_clarification",
+                "text": f"{code} tiene distintas revisiones según el vehículo ({'; '.join(choices)}). "
+                        "¿Tu vehículo es V1.0, V1.1 o V2.0?",
+            }
+    return None
 
 
 @contextmanager
@@ -273,6 +320,8 @@ def _prepare_reply(
 
     retrieved = perf_counter()
     try:
+        if reply := _check_revision_scope(turn, sources):
+            return reply, 201
         version = turn.versions[0] if len(turn.versions) == 1 else None
         return generate_answer(turn.question, sources, history, vehicle_version=version), 201
     except ModelConfigurationError:
