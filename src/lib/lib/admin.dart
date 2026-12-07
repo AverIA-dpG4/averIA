@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'interface.dart';
+import 'visor_pdf.dart';
 
 class Administracion extends StatefulWidget {
   const Administracion({
@@ -93,6 +94,19 @@ class _AdministracionState extends State<Administracion> {
     }
   }
 
+  void _abrirPdf(Datos pdf) {
+    final id = pdf['file_id'] as String;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VisorPdf(
+          titulo: pdf['name'] as String,
+          caducar: widget.caducar,
+          cargar: () => widget.api.pdfGestionado(widget.sesion, id),
+        ),
+      ),
+    );
+  }
+
   Future<void> _borrar(Datos pdf) async {
     final confirmar = await confirmarAccion(
       context,
@@ -156,15 +170,25 @@ class _AdministracionState extends State<Administracion> {
             leading: const Icon(Icons.picture_as_pdf_outlined),
             title: Text(pdf['name'] as String),
             subtitle: Text('${pdf['chunk_count']} fragmentos'),
-            trailing: PopupMenuButton<String>(
+            onTap: _cargando ? null : () => _abrirPdf(pdf),
+            trailing: PopupMenuButton<VoidCallback>(
               tooltip: 'Opciones del PDF',
               enabled: !_cargando,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'sustituir', child: Text('Sustituir PDF')),
-                PopupMenuItem(value: 'eliminar', child: Text('Eliminar PDF')),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: () => _abrirPdf(pdf),
+                  child: const Text('Abrir PDF'),
+                ),
+                PopupMenuItem(
+                  value: () => _subir(pdf),
+                  child: const Text('Sustituir PDF'),
+                ),
+                PopupMenuItem(
+                  value: () => _borrar(pdf),
+                  child: const Text('Eliminar PDF'),
+                ),
               ],
-              onSelected: (accion) =>
-                  accion == 'sustituir' ? _subir(pdf) : _borrar(pdf),
+              onSelected: (accion) => accion(),
             ),
           ),
       ],

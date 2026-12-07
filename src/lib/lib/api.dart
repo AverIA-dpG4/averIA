@@ -65,6 +65,7 @@ class AveriaApi {
     Datos? datos,
     File? archivo,
     int segundos = 15,
+    bool pdf = false,
   }) async {
     final uri = _url(ruta);
     final http.BaseRequest peticion;
@@ -91,7 +92,7 @@ class AveriaApi {
       peticion = subida;
     }
     peticion.followRedirects = false;
-    peticion.headers['Accept'] = 'application/json';
+    peticion.headers['Accept'] = pdf ? 'application/pdf' : 'application/json';
     if (sesion != null) {
       peticion.headers['Authorization'] = 'Bearer ${sesion.token}';
     }
@@ -104,6 +105,13 @@ class AveriaApi {
           .timeout(Duration(seconds: segundos));
 
       final status = respuesta.statusCode;
+      if (pdf && status >= 200 && status < 300) {
+        final tipo = respuesta.headers['content-type']?.split(';').first.trim();
+        if (tipo?.toLowerCase() != 'application/pdf') {
+          throw const ErrorApi(0, 'El servidor no devolvió un PDF.');
+        }
+        return respuesta.bodyBytes;
+      }
       final texto = utf8.decode(respuesta.bodyBytes, allowMalformed: true);
       dynamic json;
       try {
@@ -212,6 +220,19 @@ class AveriaApi {
         segundos: 90,
       ) as Datos;
 
+  Future<Uint8List> pdfFuente(
+    Sesion sesion,
+    int conversacion,
+    int mensaje,
+    int posicion,
+  ) async => await _peticion(
+    'GET',
+    '/conversations/$conversacion/messages/$mensaje/sources/$posicion/pdf',
+    sesion: sesion,
+    segundos: 60,
+    pdf: true,
+  ) as Uint8List;
+
   Future<void> feedback(Sesion sesion, int id, bool util) => _peticion(
     'PUT',
     '/messages/$id/feedback',
@@ -222,6 +243,15 @@ class AveriaApi {
   Future<List<Datos>> documentos(Sesion sesion) async => List<Datos>.from(
     await _peticion('GET', '/admin/documents', sesion: sesion) as List,
   );
+
+  Future<Uint8List> pdfGestionado(Sesion sesion, String id) async =>
+      await _peticion(
+        'GET',
+        '/admin/documents/${Uri.encodeComponent(id)}/pdf',
+        sesion: sesion,
+        segundos: 60,
+        pdf: true,
+      ) as Uint8List;
 
   Future<void> guardarPdf(Sesion sesion, File archivo, [String? id]) =>
       _peticion(

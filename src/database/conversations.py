@@ -193,6 +193,19 @@ def get_admin_history(conversation_id, *, admin_id, path=DEFAULT_DB_PATH) -> lis
         return _read_history(db, conversation_id)
 
 
+def get_source_chunk(conversation_id, message_id, position, user_id, *, path=DEFAULT_DB_PATH):
+    """Find a citation in a visible conversation belonging to the caller."""
+    with closing(connect(path)) as db:
+        row = db.execute(
+            f"""SELECT s.chunk_id FROM sources AS s JOIN messages AS m ON m.id = s.message_id
+                WHERE m.conversation_id = (
+                    SELECT id FROM conversations WHERE id = ? AND {VISIBLE_CONVERSATION}
+                ) AND s.message_id = ? AND s.position = ?""",
+            (conversation_id, user_id, message_id, position),
+        ).fetchone()
+    return row["chunk_id"] if row else None
+
+
 def _read_history(db, conversation_id) -> list[dict]:
     messages = [
         dict(row) for row in db.execute(

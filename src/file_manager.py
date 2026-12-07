@@ -64,6 +64,43 @@ def list_documents(*, storage_dir=STORAGE_DIR, db_path=DB_PATH):
     return documents
 
 
+def read_cited_pdf(chunk_id: str, *, db_path=DB_PATH, storage_dir=STORAGE_DIR) -> bytes:
+    """Read the exact PDF associated with an indexed citation."""
+    with INDEX_LOCK:
+        try:
+            rows = open_index(db_path).get(ids=[chunk_id], include=["metadatas"])
+        except IndexNotFoundError as error:
+            raise FileNotFoundError from error
+        if not rows["ids"]:
+            raise FileNotFoundError
+
+        source_file = rows["metadatas"][0].get("source_file")
+        if not source_file:
+            raise FileNotFoundError
+        pdf = Path(source_file).resolve(strict=True)
+        roots = (RAW_DIR.resolve(), Path(storage_dir).expanduser().resolve())
+        if (
+            pdf.suffix.lower() != ".pdf"
+            or not any(pdf.is_relative_to(root) for root in roots)
+            or not pdf.is_file()
+        ):
+            raise FileNotFoundError
+        return pdf.read_bytes()
+
+
+def read_managed_pdf(file_id: str, *, storage_dir=STORAGE_DIR) -> bytes:
+    """Read an uploaded PDF from managed storage."""
+    root = Path(storage_dir).expanduser().resolve()
+    with INDEX_LOCK:
+        try:
+            pdf = _managed_path(root, file_id)
+        except ValueError as error:
+            raise FileNotFoundError from error
+        if pdf.suffix.lower() != ".pdf":
+            raise FileNotFoundError
+        return pdf.read_bytes()
+
+
 def _existing_chunks(collection, target, file_id):
     if collection is None:
         return {"ids": [], "metadatas": []}

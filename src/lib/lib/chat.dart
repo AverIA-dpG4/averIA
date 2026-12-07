@@ -7,6 +7,7 @@ import 'admin.dart';
 import 'api.dart';
 import 'branding.dart';
 import 'interface.dart';
+import 'visor_pdf.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -561,6 +562,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               final id = mensaje['id'] as int;
                               return Burbuja(
                                 mensaje: mensaje,
+                                abrirFuente: (fuente) => _abrirPdf(id, fuente),
                                 votar: _votando.contains(id) || _ocupado
                                     ? null
                                     : (util) => _votar(mensaje, util),
@@ -651,6 +653,26 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  void _abrirPdf(int mensaje, Datos fuente) {
+    final conversacion = _id;
+    if (conversacion == null) return;
+    final posicion = fuente['position'] as int;
+    final codigo = fuente['doc_code'] as String? ?? 'PDF de la fuente';
+    final revision = fuente['document_version'] as String?;
+    final pagina = fuente['page_start'] as int? ?? 1;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VisorPdf(
+          titulo: revision == null ? codigo : '$codigo · rev. $revision',
+          pagina: pagina > 0 ? pagina : 1,
+          caducar: widget.caducar,
+          cargar: () =>
+              _api.pdfFuente(_sesion, conversacion, mensaje, posicion),
         ),
       ),
     );

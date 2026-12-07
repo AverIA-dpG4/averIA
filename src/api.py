@@ -196,6 +196,10 @@ def _public_document(file_id: str, chunk_count: int) -> DocumentResponse:
     )
 
 
+def _pdf_response(pdf: bytes) -> Response:
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
+
+
 def _find_sources(
     content: str, *, vehicle_version: VehicleVersion | None, index_path: str | Path,
     top_k: int = MAX_SOURCES,
@@ -413,6 +417,24 @@ def create_app(
             raise HTTPException(404, "La conversación no está disponible.")
         return history
 
+    @application.get(
+        "/api/conversations/{conversation_id}/messages/{message_id}/sources/{position}/pdf",
+        response_class=Response,
+    )
+    def cited_pdf(
+        conversation_id: int, message_id: int, position: int, request: Request, user: CurrentUser,
+    ) -> Response:
+        chunk_id = conversations.get_source_chunk(
+            conversation_id, message_id, position, user["id"], path=request.app.state.app_db,
+        )
+        if chunk_id is None:
+            raise HTTPException(404, "La fuente no está disponible.")
+        try:
+            pdf = file_manager.read_cited_pdf(chunk_id, db_path=index_path, storage_dir=storage_dir)
+        except FileNotFoundError:
+            raise HTTPException(404, "El PDF de esta cita ya no está disponible.") from None
+        return _pdf_response(pdf)
+
     @application.post(
         "/api/conversations/{conversation_id}/messages",
         status_code=201,
@@ -561,6 +583,14 @@ def create_app(
     @application.post("/api/admin/documents", status_code=201, response_model=DocumentResponse)
     def upload_pdf(_admin: AdminUser, file: Annotated[UploadFile, File()]) -> DocumentResponse:
         return store_pdf(file)
+
+    @application.get("/api/admin/documents/{file_id}/pdf", response_class=Response)
+    def managed_pdf(file_id: UUID, _admin: AdminUser) -> Response:
+        try:
+            pdf = file_manager.read_managed_pdf(get_document_id(file_id), storage_dir=storage_dir)
+        except FileNotFoundError:
+            raise HTTPException(404, "El PDF gestionado no existe.") from None
+        return _pdf_response(pdf)
 
     @application.put("/api/admin/documents/{file_id}", response_model=DocumentResponse)
     def replace_pdf(

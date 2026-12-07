@@ -123,6 +123,8 @@ docker compose exec api python -m src.auth_routes administrador@example.com
 
 Cierra la sesión y vuelve a entrar. La pestaña Documentos permite añadir, sustituir o retirar PDFs incorporados por un administrador. El manual consolidado se protege como base del corpus. Indica la versión del vehículo al crear un chat si la conoces. Las citas de cada respuesta incluyen el código del documento, su página y el fragmento conservado en el historial.
 
+En el chat, abre **Fuentes técnicas** y elige **Abrir PDF** para consultar la página citada. El visor necesita que el PDF original y el fragmento de la cita sigan disponibles en el servidor. En **Administración → Documentos**, pulsa el nombre de un PDF añadido o elige **Abrir PDF** en sus opciones para leerlo desde la primera página.
+
 Edita la lista de preguntas en [sugerencias.json](src/lib/assets/sugerencias.json). La aplicación mezcla la lista al iniciar sesión y muestra hasta cuatro sugerencias por grupo. Usa **Ver otras preguntas** para cambiar de grupo. Vuelve a lanzar Flutter después de editar el archivo.
 
 ### Backend local sin Docker

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:averia_app/admin.dart';
 import 'package:averia_app/api.dart';
 import 'package:averia_app/main.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 void main() {
   testWidgets('El acceso y registro caben en un móvil con teclado', (
@@ -36,7 +39,9 @@ void main() {
   ) async {
     _pantallaMovil(tester);
     const chat = {'id': 4, 'title': null};
+    final pdf = _contenidoPdf();
     var chatCreado = false;
+    var pdfSolicitado = false;
     final api = AveriaApi(
       destino: Uri.https('averia.test'),
       cliente: () => MockClient((peticion) async {
@@ -83,10 +88,16 @@ void main() {
                     'document_version': '3.0',
                     'page_start': 7,
                     'excerpt': 'Entrada de diagnóstico',
+                    'position': 1,
                   },
                 ],
               },
             };
+          case 'GET /api/conversations/4/messages/11/sources/1/pdf':
+            expect(peticion.headers['accept'], 'application/pdf');
+            expect(peticion.headers['authorization'], 'Bearer token-de-prueba');
+            pdfSolicitado = true;
+            return _respuestaPdf(pdf);
           default:
             return http.Response('Error en la prueba: $destino', 404);
         }
@@ -167,7 +178,106 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('[1] DOC-5 · rev. 3.0 · p. 7'), findsOneWidget);
     expect(find.text('Entrada de diagnóstico'), findsOneWidget);
+    await _prepararMotorPdf(tester);
+    await tester.runAsync(() async {
+      final documento = await PdfDocument.openData(pdf);
+      try {
+        final imagen = await documento.pages[6].render(width: 128, height: 128);
+        expect(imagen, isNotNull);
+        imagen?.dispose();
+      } finally {
+        await documento.dispose();
+      }
+    });
+    final abrir = find.text('Abrir PDF');
+    await tester.ensureVisible(abrir);
+    await tester.pumpAndSettle();
+    await tester.tap(abrir);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(pdfSolicitado, isTrue);
+    expect(
+      tester.widget<PdfViewer>(find.byType(PdfViewer)).initialPageNumber,
+      7,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
+
+  testWidgets('Un administrador abre un PDF añadido desde sus opciones', (
+    tester,
+  ) async {
+    _pantallaMovil(tester);
+    const id = 'dfef5579-7994-4690-bf0f-7681b810096e';
+    final pdf = _contenidoPdf();
+    final api = AveriaApi(
+      destino: Uri.https('averia.test'),
+      cliente: () => MockClient((peticion) async {
+        expect(peticion.headers['authorization'], 'Bearer admin');
+        if (peticion.url.path == '/api/admin/documents') {
+          return http.Response(
+            jsonEncode([
+              {'file_id': id, 'name': 'Manual añadido.pdf', 'chunk_count': 3},
+            ]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        expect(peticion.method, 'GET');
+        expect(peticion.url.path, '/api/admin/documents/$id/pdf');
+        expect(peticion.headers['accept'], 'application/pdf');
+        return _respuestaPdf(pdf);
+      }),
+    );
+    await _prepararMotorPdf(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Administracion(
+          api: api,
+          sesion: const Sesion('admin', {'role': 'admin'}),
+          caducar: () => fail('La sesión de administrador sigue activa.'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Manual añadido.pdf'), findsOneWidget);
+    await tester.tap(find.byTooltip('Opciones del PDF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir PDF'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.widgetWithText(AppBar, 'Manual añadido.pdf'), findsOneWidget);
+    expect(
+      tester.widget<PdfViewer>(find.byType(PdfViewer)).initialPageNumber,
+      1,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+Uint8List _contenidoPdf() => File(
+  '../../data/raw/ThermoDrive_HTM240_Alumnos_PDF/'
+  'HTM240_Documentacion_Completa_Alumnos.pdf',
+).readAsBytesSync();
+
+http.Response _respuestaPdf(Uint8List pdf) =>
+    http.Response.bytes(pdf, 200, headers: {'content-type': 'application/pdf'});
+
+Future<void> _prepararMotorPdf(WidgetTester tester) async {
+  final temporal = Directory.systemTemp.createTempSync('averia-pdf-');
+  const rutas = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    rutas,
+    (llamada) async =>
+        llamada.method == 'getTemporaryDirectory' ? temporal.path : null,
+  );
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(rutas, null);
+    temporal.deleteSync(recursive: true);
+  });
+  await tester.runAsync(pdfrxFlutterInitialize);
 }
 
 void _pantallaMovil(WidgetTester tester) {

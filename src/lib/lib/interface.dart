@@ -8,9 +8,15 @@ String tituloChat(Datos chat) =>
     chat['title'] as String? ?? 'Nueva conversación';
 
 class Burbuja extends StatelessWidget {
-  const Burbuja({super.key, required this.mensaje, this.votar});
+  const Burbuja({
+    super.key,
+    required this.mensaje,
+    this.votar,
+    this.abrirFuente,
+  });
   final Datos mensaje;
   final ValueChanged<bool>? votar;
+  final ValueChanged<Datos>? abrirFuente;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +147,18 @@ class Burbuja extends StatelessWidget {
                                 fuente['excerpt'] as String? ?? '',
                                 style: tema.textTheme.bodySmall,
                               ),
+                              if (abrirFuente != null &&
+                                  fuente['position'] is int)
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: TextButton.icon(
+                                    onPressed: () => abrirFuente!(fuente),
+                                    icon: const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                    ),
+                                    label: const Text('Abrir PDF'),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
