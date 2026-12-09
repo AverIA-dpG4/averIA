@@ -5,12 +5,23 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'branding.dart';
 import 'chat.dart';
+import 'servidor.dart';
 
-void main() => runApp(const AveriaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final servidor = await leerServidorGuardado();
+  runApp(AveriaApp(servidorGuardado: servidor));
+}
 
 class AveriaApp extends StatefulWidget {
-  const AveriaApp({super.key, this.api = const AveriaApi()});
+  const AveriaApp({
+    super.key,
+    this.api = const AveriaApi(),
+    this.servidorGuardado,
+  });
+
   final AveriaApi api;
+  final Uri? servidorGuardado;
 
   @override
   State<AveriaApp> createState() => _AveriaAppState();
@@ -18,21 +29,77 @@ class AveriaApp extends StatefulWidget {
 
 class _AveriaAppState extends State<AveriaApp> {
   final _navegador = GlobalKey<NavigatorState>();
+  late AveriaApi _api = widget.servidorGuardado == null
+      ? widget.api
+      : widget.api.enServidor(widget.servidorGuardado!);
   Sesion? _sesion;
+  bool _editandoServidor = false;
   String? _aviso;
   ThemeMode _modo = ThemeMode.light;
   Color _color = ArsoftColors.electricBlue;
 
+  Uri? _servidorValido(AveriaApi api) {
+    try {
+      return api.servidor;
+    } on ErrorApi {
+      return null;
+    }
+  }
+
+  Future<void> _cambiarServidor(BuildContext context) async {
+    final anterior = _api;
+    _editandoServidor = true;
+    final CambioServidor? cambio;
+    try {
+      cambio = await showDialog<CambioServidor>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AjusteServidor(
+          actual: _servidorValido(anterior),
+          enSesion: _sesion != null,
+        ),
+      );
+    } finally {
+      _editandoServidor = false;
+    }
+    if (!mounted) return;
+    if (_sesion == null) {
+      _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
+    }
+    if (cambio == null) return;
+
+    final url = cambio.url;
+    final nueva = url == null ? widget.api : widget.api.enServidor(url);
+    if (_servidorValido(nueva) == _servidorValido(anterior)) return;
+
+    final sesion = _sesion;
+    if (sesion != null) {
+      _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
+    }
+    setState(() {
+      _api = nueva;
+      _sesion = null;
+      _aviso = sesion == null
+          ? null
+          : 'Servidor cambiado. Vuelve a iniciar sesión.';
+    });
+    if (sesion != null) {
+      unawaited(anterior.salir(sesion).onError<ErrorApi>((_, _) {}));
+    }
+  }
+
   void _cerrar({required bool caducada}) {
     final sesion = _sesion;
     if (sesion == null) return;
-    _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
+    if (!_editandoServidor) {
+      _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
+    }
     setState(() {
       _sesion = null;
       _aviso = caducada ? 'La sesión ha caducado. Vuelve a entrar.' : null;
     });
     if (!caducada) {
-      unawaited(widget.api.salir(sesion).onError<ErrorApi>((_, _) {}));
+      unawaited(_api.salir(sesion).onError<ErrorApi>((_, _) {}));
     }
   }
 
@@ -129,6 +196,16 @@ class _AveriaAppState extends State<AveriaApp> {
                             ],
                           ),
                           const Divider(height: 40),
+                          ListTile(
+                            leading: const Icon(Icons.dns_outlined),
+                            title: const Text('URL del servidor'),
+                            subtitle: Text(
+                              _servidorValido(_api)?.toString() ??
+                                  'Configurar HTTPS',
+                            ),
+                            onTap: () => _cambiarServidor(context),
+                          ),
+                          const SizedBox(height: 12),
                           OutlinedButton.icon(
                             onPressed: () => _cerrar(caducada: false),
                             icon: const Icon(Icons.logout),
@@ -248,6 +325,7 @@ class _AveriaAppState extends State<AveriaApp> {
   @override
   Widget build(BuildContext context) {
     final sesion = _sesion;
+    final api = _api;
     return MaterialApp(
       title: 'AverIA · ARSOFT',
       navigatorKey: _navegador,
@@ -257,16 +335,23 @@ class _AveriaAppState extends State<AveriaApp> {
       darkTheme: _tema(Brightness.dark),
       home: sesion == null
           ? Acceso(
-              api: widget.api,
+              key: ObjectKey(api),
+              api: api,
               aviso: _aviso,
               colorAcento: _color,
-              alEntrar: (sesion) => setState(() => _sesion = sesion),
+              configurarServidor: _cambiarServidor,
+              servidorActual: _servidorValido(api),
+              alEntrar: (nuevaSesion) {
+                if (identical(_api, api)) setState(() => _sesion = nuevaSesion);
+              },
             )
           : ChatScreen(
-              api: widget.api,
+              api: api,
               sesion: sesion,
               colorAcento: _color,
-              caducar: () => _cerrar(caducada: true),
+              caducar: () {
+                if (identical(_sesion, sesion)) _cerrar(caducada: true);
+              },
               abrirAjustes: (context) => _ajustes(context, sesion),
             ),
     );
@@ -278,11 +363,15 @@ class Acceso extends StatefulWidget {
     super.key,
     required this.api,
     required this.alEntrar,
+    required this.configurarServidor,
+    required this.servidorActual,
     required this.colorAcento,
     this.aviso,
   });
   final AveriaApi api;
   final ValueChanged<Sesion> alEntrar;
+  final ValueChanged<BuildContext> configurarServidor;
+  final Uri? servidorActual;
   final Color colorAcento;
   final String? aviso;
 
@@ -385,7 +474,7 @@ class _AccesoState extends State<Acceso> {
                               TextFormField(
                                 controller: _nombre,
                                 enabled: !_ocupado,
-                                autofillHints: const [AutofillHints.name],
+                                autofillHints: null,
                                 textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Nombre',
@@ -400,10 +489,7 @@ class _AccesoState extends State<Acceso> {
                             TextFormField(
                               controller: _email,
                               enabled: !_ocupado,
-                              autofillHints: const [
-                                AutofillHints.username,
-                                AutofillHints.email,
-                              ],
+                              autofillHints: null,
                               textInputAction: TextInputAction.next,
                               keyboardType: TextInputType.emailAddress,
                               decoration: const InputDecoration(
@@ -421,11 +507,7 @@ class _AccesoState extends State<Acceso> {
                               controller: _clave,
                               enabled: !_ocupado,
                               obscureText: !_mostrarClave,
-                              autofillHints: [
-                                _registro
-                                    ? AutofillHints.newPassword
-                                    : AutofillHints.password,
-                              ],
+                              autofillHints: null,
                               textInputAction: _registro
                                   ? TextInputAction.next
                                   : TextInputAction.done,
@@ -464,6 +546,7 @@ class _AccesoState extends State<Acceso> {
                               TextFormField(
                                 controller: _repetir,
                                 enabled: !_ocupado,
+                                autofillHints: null,
                                 obscureText: !_mostrarClave,
                                 onFieldSubmitted: (_) => _enviar(),
                                 decoration: const InputDecoration(
@@ -523,6 +606,25 @@ class _AccesoState extends State<Acceso> {
                                 _registro
                                     ? 'Volver al inicio de sesión'
                                     : '¿No tienes cuenta? Registrarme',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _ocupado
+                                  ? null
+                                  : () => widget.configurarServidor(context),
+                              child: Column(
+                                children: [
+                                  const Text('URL del servidor'),
+                                  if (widget.servidorActual
+                                      case final Uri servidor)
+                                    Text(
+                                      servidor.toString(),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tema.textTheme.bodySmall,
+                                    ),
+                                ],
                               ),
                             ),
                           ],

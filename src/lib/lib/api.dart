@@ -15,9 +15,10 @@ class ErrorApi implements Exception {
 }
 
 class Sesion {
-  const Sesion(this.token, this.usuario);
+  const Sesion(this.token, this.usuario, this.servidor);
   final String token;
   final Datos usuario;
+  final Uri servidor;
 
   bool get esAdmin => usuario['role'] == 'admin';
 }
@@ -33,29 +34,73 @@ class AveriaApi {
   static http.Client _cliente() =>
       IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 8));
 
-  Uri _url(String ruta) {
-    final predeterminada = Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
-    final base =
-        destino ??
-        Uri.tryParse(_config.isEmpty ? 'http://$predeterminada:8002' : _config);
+  static String get servidorCompilado {
+    if (_config.isNotEmpty) return _config;
+    final host = Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
+    return 'http://$host:8002';
+  }
+
+  AveriaApi enServidor(Uri nuevo) =>
+      AveriaApi(cliente: cliente, destino: nuevo);
+
+  Uri get servidor => _validarServidor(
+    destino?.toString() ?? servidorCompilado,
+    bucleLocalDeEscritorio: destino == null && !Platform.isAndroid,
+  );
+
+  static Uri validarServidor(String texto) => _validarServidor(texto);
+
+  static Uri _validarServidor(
+    String texto, {
+    bool bucleLocalDeEscritorio = false,
+  }) {
+    const error = ErrorApi(
+      0,
+      'Introduce una URL válida del servidor con HTTPS.',
+    );
+    final entrada = texto.trim();
+    if (RegExp(r'[\s\\]').hasMatch(entrada)) throw error;
+    final base = Uri.tryParse(
+      entrada.contains('://') ? entrada : 'https://$entrada',
+    );
     if (base == null ||
         base.host.isEmpty ||
-        base.userInfo.isNotEmpty ||
+        base.authority.contains('@') ||
         base.hasQuery ||
         base.hasFragment ||
-        (base.scheme != 'https' &&
-            !(base.scheme == 'http' &&
-                (kDebugMode ||
-                    base.host == '127.0.0.1' ||
-                    base.host == 'localhost')))) {
-      throw const ErrorApi(
-        0,
-        'Configura una URL válida del servidor con HTTPS.',
-      );
+        (base.hasPort && (base.port < 1 || base.port > 65535))) {
+      throw error;
     }
-    return base.replace(
-      path: '${base.path.replaceFirst(RegExp(r'/$'), '')}/api$ruta',
+
+    final host = base.host;
+    final ip = InternetAddress.tryParse(host);
+    final dominio = RegExp(
+      r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+      caseSensitive: false,
     );
+    if (ip == null &&
+        (host.length > 253 ||
+            !dominio.hasMatch(host) ||
+            RegExp(r'^[0-9.]+$').hasMatch(host))) {
+      throw error;
+    }
+
+    final octetos = ip?.type == InternetAddressType.IPv4
+        ? ip!.rawAddress
+        : null;
+    final bucleLocal = host == 'localhost' || ip?.isLoopback == true;
+    final privada =
+        octetos != null &&
+        (octetos[0] == 10 ||
+            (octetos[0] == 172 && octetos[1] >= 16 && octetos[1] <= 31) ||
+            (octetos[0] == 192 && octetos[1] == 168));
+    if (base.scheme != 'https' &&
+        !(base.scheme == 'http' &&
+            ((kDebugMode && (bucleLocal || privada)) ||
+                (bucleLocalDeEscritorio && bucleLocal)))) {
+      throw error;
+    }
+    return base.replace(path: base.path.replaceFirst(RegExp(r'/+$'), ''));
   }
 
   Future<dynamic> _peticion(
@@ -67,7 +112,11 @@ class AveriaApi {
     int segundos = 15,
     bool pdf = false,
   }) async {
-    final uri = _url(ruta);
+    final base = servidor;
+    if (sesion != null && sesion.servidor != base) {
+      throw const ErrorApi(0, 'Inicia sesión en el servidor actual.');
+    }
+    final uri = base.replace(path: '${base.path}/api$ruta');
     final http.BaseRequest peticion;
     if (archivo == null) {
       final json = http.Request(metodo, uri);
@@ -158,12 +207,23 @@ class AveriaApi {
       );
 
   Future<Sesion> entrar(String email, String password) async {
-    final Datos datos = await _peticion(
+    final respuesta = await _peticion(
       'POST',
       '/login',
       datos: {'email': email, 'password': password},
     );
-    return Sesion(datos['token'] as String, datos['user'] as Datos);
+    if (respuesta
+        case {'token': final String token, 'user': final Datos usuario}
+        when token.isNotEmpty &&
+            usuario['name'] is String &&
+            usuario['email'] is String &&
+            usuario['role'] is String) {
+      return Sesion(token, usuario, servidor);
+    }
+    throw const ErrorApi(
+      0,
+      'El servidor no devolvió una sesión válida de AverIA. Revisa la URL.',
+    );
   }
 
   Future<void> salir(Sesion sesion) =>

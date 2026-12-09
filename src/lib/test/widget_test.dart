@@ -234,7 +234,7 @@ void main() {
       MaterialApp(
         home: Administracion(
           api: api,
-          sesion: const Sesion('admin', {'role': 'admin'}),
+          sesion: Sesion('admin', {'role': 'admin'}, Uri.https('averia.test')),
           caducar: () => fail('La sesión de administrador sigue activa.'),
         ),
       ),
