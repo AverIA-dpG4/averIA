@@ -201,7 +201,7 @@ class _AveriaAppState extends State<AveriaApp> {
                             title: const Text('URL del servidor'),
                             subtitle: Text(
                               _servidorValido(_api)?.toString() ??
-                                  'Configurar HTTPS',
+                                  'Configurar servidor',
                             ),
                             onTap: () => _cambiarServidor(context),
                           ),

@@ -100,7 +100,9 @@ class _AjusteServidorState extends State<AjusteServidor> {
             onSubmitted: (_) => _guardar(),
             decoration: InputDecoration(
               labelText: 'URL del servidor',
-              hintText: 'https://servidor.ejemplo:8443',
+              hintText: AveriaApi.permiteHttpLocal
+                  ? 'http://192.168.1.23:8002'
+                  : 'https://servidor.ejemplo:8443',
               errorText: _error,
               errorMaxLines: 3,
             ),

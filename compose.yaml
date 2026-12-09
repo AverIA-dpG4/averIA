@@ -4,7 +4,7 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${AVERIA_PORT:-8002}:8002"
+      - "${AVERIA_BIND_IP:-127.0.0.1}:${AVERIA_PORT:-8002}:8002"
     environment:
       AVERIA_DB: /state/averia.db
       AVERIA_CHROMA_PATH: /state/chroma

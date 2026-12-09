@@ -29,6 +29,8 @@ class AveriaApi {
   final http.Client Function() cliente;
   final Uri? destino;
   static const _config = String.fromEnvironment('AVERIA_API_URL');
+  static const permiteHttpLocal =
+      kDebugMode || bool.fromEnvironment('AVERIA_ALLOW_LOCAL_HTTP');
   static const maxPdf = 20 * 1024 * 1024;
 
   static http.Client _cliente() =>
@@ -56,7 +58,9 @@ class AveriaApi {
   }) {
     const error = ErrorApi(
       0,
-      'Introduce una URL válida del servidor con HTTPS.',
+      permiteHttpLocal
+          ? 'Introduce una URL HTTPS o una URL HTTP de la red local.'
+          : 'Introduce una URL válida del servidor con HTTPS.',
     );
     final entrada = texto.trim();
     if (RegExp(r'[\s\\]').hasMatch(entrada)) throw error;
@@ -96,7 +100,7 @@ class AveriaApi {
             (octetos[0] == 192 && octetos[1] == 168));
     if (base.scheme != 'https' &&
         !(base.scheme == 'http' &&
-            ((kDebugMode && (bucleLocal || privada)) ||
+            ((permiteHttpLocal && (bucleLocal || privada)) ||
                 (bucleLocalDeEscritorio && bucleLocal)))) {
       throw error;
     }

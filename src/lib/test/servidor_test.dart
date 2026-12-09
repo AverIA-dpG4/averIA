@@ -91,6 +91,7 @@ void main() {
       'ftp://averia.example',
       'http://averia.example',
       'http://8.8.8.8:8002',
+      'http://172.32.0.1:8002',
     ]) {
       expect(
         () => AveriaApi.validarServidor(entrada),
@@ -101,6 +102,10 @@ void main() {
     expect(
       AveriaApi.validarServidor('http://10.0.2.2:8002').toString(),
       'http://10.0.2.2:8002',
+    );
+    expect(
+      AveriaApi.validarServidor('http://192.168.1.23:8002').toString(),
+      'http://192.168.1.23:8002',
     );
   });
 
