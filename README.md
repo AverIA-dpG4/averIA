@@ -113,7 +113,28 @@ flutter pub get
 flutter run -d linux
 ```
 
-En el emulador oficial de Android, el cliente de desarrollo usa `http://10.0.2.2:8002`. Obtén el ID con `flutter devices` y arranca con `flutter run -d ID_DEL_EMULADOR`. Puedes definir otra URL con `--dart-define=AVERIA_API_URL=https://tu-servidor`. Para distribuir el cliente, configura HTTPS en el servidor y usa esa URL en la compilación.
+En el emulador oficial de Android, el cliente en modo debug usa por defecto `http://10.0.2.2:8002`. Obtén el ID con `flutter devices` y arranca con `flutter run -d ID_DEL_EMULADOR`.
+
+Abre **URL del servidor** en la pantalla de acceso o en **Perfil y ajustes**. Introduce el dominio o la IP, con puerto si hace falta. Por ejemplo, `averia.ejemplo:8443` se interpreta como HTTPS. Añade el prefijo del proxy si lo hay y omite el sufijo `/api`, que añade la app. **Usar valor de compilación** recupera el destino de `--dart-define=AVERIA_API_URL=...`. La app conserva el destino elegido al reiniciarse y pide iniciar sesión cuando cambia de servidor.
+
+El APK de la demo admite HTTP explícito hacia loopback y direcciones IPv4 privadas literales. En el móvil, introduce `http://192.168.1.23:8002` con la IP del equipo que sirve el backend en la misma red Wi-Fi. Usa una cuenta de prueba y una red de confianza.
+
+Compose publica por defecto en loopback. Para la demo con un móvil físico, añade a `.env` estos valores con la IP local del equipo que ejecuta Docker y aplica el cambio con `docker compose up -d`.
+
+```dotenv
+AVERIA_BIND_IP=192.168.1.23
+AVERIA_ALLOWED_HOSTS=127.0.0.1,localhost,10.0.2.2,192.168.1.23
+```
+
+Comprueba desde el móvil que responde `http://192.168.1.23:8002/health`. Si Docker corre dentro de WSL2 en modo NAT, usa un puerto del anfitrión alcanzable por el móvil. En el emulador oficial puedes mantener Compose en loopback y usar `http://10.0.2.2:8002`.
+
+Para compilar localmente el APK de demo desde `src/lib`:
+
+```bash
+flutter build apk --release --dart-define=AVERIA_ALLOW_LOCAL_HTTP=true
+```
+
+En un APK release compilado sin esa opción, usa HTTPS con un certificado válido para el dominio o IP del servidor.
 
 Registra un usuario desde Flutter. Si debe administrar documentos, ejecuta desde la raíz:
 
@@ -151,3 +172,9 @@ En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scri
 - Desde la raíz, ejecuta `.venv312/bin/python -m pytest`. Desde `src/lib`, ejecuta `flutter analyze` y `flutter test`. Para medir la calidad de recuperación, utiliza [la guía de evaluación](docs/evaluation.md).
 
 La guía de [evaluación](docs/evaluation.md) incluye la batería de regresión del ThermoDrive y los comandos para medir la recuperación y las respuestas.
+
+## Ensayar y preparar una release
+
+El workflow **Entrega de AverIA** se ejecuta manualmente. El archivo del workflow debe estar integrado en la rama predeterminada antes del primer ensayo en GitHub. Con `publish_image` desactivado comprueba Flutter, deja el APK en **Artifacts** y compila la imagen Linux amd64. `allow_local_http` está activado para el ensayo de la demo. La variable de Actions `AVERIA_API_URL` es opcional y contiene únicamente la URL por defecto de compilación.
+
+Cuando el equipo haya aprobado el commit y la release, ejecuta el workflow sobre ese commit con `publish_image` activado y el `release_tag` acordado. El trabajo de GHCR verifica que el tag apunte al SHA de la ejecución y que haya una GitHub Release para él. Descarga el APK de esa misma ejecución, adjúntalo a la release elegida y añade en sus notas el enlace del paquete y la referencia de la imagen con su etiqueta. Para instalar sucesivos APK sobre una instalación previa, deben usar la misma firma. Gradle utiliza actualmente la firma de debug para el APK release.

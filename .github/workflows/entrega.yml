@@ -1,0 +1,107 @@
+name: Entrega de AverIA
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_local_http:
+        description: Permitir HTTP local en el APK de la demo
+        type: boolean
+        default: true
+      publish_image:
+        description: Publicar en GHCR después de aprobar el commit y la release
+        type: boolean
+        default: false
+      release_tag:
+        description: Tag de la release aprobada para publicar la imagen
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK de Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/lib
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+      - name: Compilar y comprobar Flutter
+        env:
+          AVERIA_API_URL: ${{ vars.AVERIA_API_URL }}
+          AVERIA_ALLOW_LOCAL_HTTP: ${{ inputs.allow_local_http }}
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub
+          flutter build apk --release --no-pub \
+            --dart-define="AVERIA_API_URL=$AVERIA_API_URL" \
+            --dart-define="AVERIA_ALLOW_LOCAL_HTTP=$AVERIA_ALLOW_LOCAL_HTTP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: averia-apk-${{ github.sha }}
+          path: src/lib/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  docker:
+    name: Compilar la imagen del backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Construir la imagen de ensayo
+        run: docker build --platform linux/amd64 --tag "averia-local:$GITHUB_SHA" .
+
+  ghcr:
+    name: Publicar la imagen aprobada en GHCR
+    if: inputs.publish_image
+    needs: [apk, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar que la release aprobada corresponde a este commit
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+            echo "Indica el tag de la release aprobada." >&2
+            exit 1
+          fi
+          test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+      - name: Publicar la imagen de la release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:$RELEASE_TAG" .
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$RELEASE_TAG"
+          printf 'Imagen publicada: `%s:%s`\n' "$image" "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
