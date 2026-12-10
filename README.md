@@ -49,7 +49,7 @@ git merge *nombre-de-la-rama*
 
 ## Ejecutar AverIA
 
-AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor en la nube recibe la pregunta, el historial reciente y hasta ocho fragmentos pertinentes.
+AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor de respuestas recibe la pregunta, el historial reciente y hasta ocho fragmentos pertinentes.
 
 ### Arranque con un comando
 
@@ -59,7 +59,7 @@ En Linux con Docker, Compose y Flutter disponibles, ejecuta desde la raíz:
 bash start.sh --build
 ```
 
-El script solicita el proveedor, el modelo y la clave si hace falta y espera a que la API esté lista antes de abrir Flutter. Usa `bash start.sh --configure` para cambiar el proveedor o el modelo y `bash start.sh --help` para ver las opciones. Tras la primera ejecución, basta con `bash start.sh`. Para ejecutar solo el backend, añade `--backend-only`. Con `--local` se usa Python 3.12 y el entorno `.venv312`.
+El script solicita el proveedor, el modelo y la clave o URL si hace falta y espera a que la API esté lista antes de abrir Flutter. Usa `bash start.sh --configure` para cambiar el proveedor o el modelo y `bash start.sh --help` para ver las opciones. Tras la primera ejecución, basta con `bash start.sh`. Para ejecutar solo el backend, añade `--backend-only`. Con `--local` se usa Python 3.12 y el entorno `.venv312`.
 
 En macOS, configura Flutter y Xcode y genera el destino con `(cd src/lib && flutter create --platforms=macos .)`. En `src/lib/macos/Runner/DebugProfile.entitlements` y `Release.entitlements`, añade estas claves dentro de `<dict>` si no existen:
 
@@ -91,10 +91,11 @@ Requiere Docker con el complemento Compose. Si aún no tienes `.env`, créalo de
 cp .env.example .env
 ```
 
-En `.env`, selecciona un proveedor y pega su clave:
+En `.env`, selecciona un proveedor y configura su conexión.
 
 - `AVERIA_LLM_PROVIDER=groq` y `GROQ_API_KEY` usan GPT-OSS 20B. Consulta [las cuotas del plan gratuito](https://console.groq.com/docs/rate-limits).
 - Para Gemini, selecciona `AVERIA_LLM_PROVIDER=gemini`, añade `GEMINI_API_KEY` y elige el modelo en `AVERIA_GEMINI_MODEL`. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
+- Para usar tu propio servidor, consulta [Ollama en un servidor con GPU](#ollama-en-un-servidor-con-gpu).
 
 ```bash
 docker compose up --build -d
@@ -102,6 +103,39 @@ docker compose logs -f api
 ```
 
 La primera vez descarga BGE-M3 e indexa el manual base en CPU. Si el Hub muestra un aviso de descarga anónima, añade un token de lectura en `HF_TOKEN` en `.env` y recrea el contenedor. Tras una carga completa en la caché, puedes activar `HF_HUB_OFFLINE=1`. Esto solo deshabilita el acceso a Hugging Face. Groq o Gemini siguen necesitando conexión. El servidor precalienta BGE-M3 antes de aceptar peticiones. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
+
+### Ollama en un servidor con GPU
+
+1. Instala Ollama en el servidor con la RTX y descarga un modelo local. `qwen2.5:7b` es el modelo de ejemplo y puedes cambiarlo por otro que tengas instalado. Si ejecutas Ollama en un contenedor, configura el acceso a la RTX según la [guía de Ollama para Docker con NVIDIA](https://docs.ollama.com/docker#nvidia-gpu).
+
+   ```bash
+   ollama pull qwen2.5:7b
+   ```
+
+2. Si el backend se conecta por red, configura `OLLAMA_HOST` en el servidor con su IP privada y el puerto `11434`. En Linux con systemd, ejecuta `sudo systemctl edit ollama.service` y añade este bloque con la IP del servidor. Después ejecuta `sudo systemctl restart ollama`.
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_HOST=192.168.1.50:11434"
+   ```
+
+   Limita el acceso a ese puerto al backend por LAN o VPN, ya que el servicio de Ollama es accesible sin clave. Con el backend y Ollama instalados directamente en la misma máquina puedes usar `http://127.0.0.1:11434`. Si el backend está en Docker, usa una dirección del servidor alcanzable desde el contenedor. [Configuración de red de Ollama](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network)
+
+3. En el `.env` de AverIA, pon la URL base del servidor.
+
+   ```dotenv
+   AVERIA_LLM_PROVIDER=ollama
+   AVERIA_OLLAMA_URL=http://192.168.1.50:11434
+   AVERIA_OLLAMA_MODEL=qwen2.5:7b
+   ```
+
+4. Arranca AverIA con `bash start.sh --build` o `bash start.sh --local`. Con Compose puedes comprobar desde el contenedor si la URL responde y el modelo aparece en el listado.
+
+   ```bash
+   docker compose exec -T api python -c 'import os, urllib.request; print(urllib.request.urlopen(os.environ["AVERIA_OLLAMA_URL"].rstrip("/") + "/api/tags", timeout=5).read().decode())'
+   ```
+
+   Haz una pregunta en Flutter, abre sus fuentes técnicas y ejecuta `ollama ps` en el servidor para ver cuánto del modelo está en la GPU. Si aparece un tiempo de espera al cargarlo por primera vez, puedes precargarlo en el servidor con `ollama run qwen2.5:7b "Hola"`. [Uso de GPU y precarga en Ollama](https://docs.ollama.com/faq#how-can-i-tell-if-my-model-was-loaded-onto-the-gpu)
 
 ### Cliente Flutter
 

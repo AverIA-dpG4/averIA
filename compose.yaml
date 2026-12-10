@@ -18,6 +18,8 @@ services:
       AVERIA_GROQ_MODEL: ${AVERIA_GROQ_MODEL:-openai/gpt-oss-20b}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       AVERIA_GEMINI_MODEL: ${AVERIA_GEMINI_MODEL:-gemini-3.1-flash-lite}
+      AVERIA_OLLAMA_URL: ${AVERIA_OLLAMA_URL:-}
+      AVERIA_OLLAMA_MODEL: ${AVERIA_OLLAMA_MODEL:-qwen2.5:7b}
     volumes:
       - averia_state:/state
       - embeddings_cache:/cache/huggingface

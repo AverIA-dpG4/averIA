@@ -15,7 +15,7 @@ Uso: bash start.sh [--local] [--backend-only] [--configure] [--build]
 Arranca el backend con Docker y abre Flutter en el escritorio.
 --local          Usa Python 3.12 en vez de Docker
 --backend-only   Arranca solo el servidor
---configure      Elige proveedor y modelo y configura la clave
+--configure      Elige proveedor y modelo y configura su clave o URL
 --build          Vuelve a construir la imagen con los cambios del repositorio
 --device ID      Destino Flutter (usa "flutter devices" para ver los IDs)
 --api-host HOST  Host que Flutter usa para llegar a la API
@@ -100,10 +100,10 @@ save_settings() {
     local temporary
     temporary=$(mktemp .env.XXXXXX)
     if ! {
-        awk -v key="$key_name" -v model="$model_name" '
-            $0 !~ ("^[[:space:]]*(export[[:space:]]+)?(" key "|" model "|AVERIA_LLM_PROVIDER)[[:space:]]*=")
+        awk -v connection="$connection_name" -v model="$model_name" '
+            $0 !~ ("^[[:space:]]*(export[[:space:]]+)?(" connection "|" model "|AVERIA_LLM_PROVIDER)[[:space:]]*=")
         ' .env
-        printf 'AVERIA_LLM_PROVIDER=%s\n%s=%s\n%s=%s\n' "$provider" "$model_name" "$model" "$key_name" "$secret"
+        printf 'AVERIA_LLM_PROVIDER=%s\n%s=%s\n%s=%s\n' "$provider" "$model_name" "$model" "$connection_name" "$connection_value"
     } > "$temporary" || ! mv -f -- "$temporary" .env; then
         rm -f -- "$temporary"
         fail "No se pudo guardar la configuración en .env."
@@ -113,37 +113,45 @@ save_settings() {
 provider=$(setting AVERIA_LLM_PROVIDER)
 provider=${provider:-groq}
 case "$provider" in
-    groq) configured_key=$(setting GROQ_API_KEY) ;;
-    gemini) configured_key=$(setting GEMINI_API_KEY) ;;
-    *) configured_key=; configure=true ;;
+    groq) configured_connection=$(setting GROQ_API_KEY) ;;
+    gemini) configured_connection=$(setting GEMINI_API_KEY) ;;
+    ollama) configured_connection=$(setting AVERIA_OLLAMA_URL) ;;
+    *) configured_connection=; configure=true ;;
 esac
-if [[ -z "$configured_key" && -t 0 ]]; then configure=true; fi
+if [[ -z "$configured_connection" && -t 0 ]]; then configure=true; fi
 if $configure; then
-    [[ -t 0 ]] || fail "Configura AVERIA_LLM_PROVIDER y la clave en .env."
-    read -r -p "Proveedor (groq o gemini) [$provider]: " chosen
+    [[ -t 0 ]] || fail "Configura AVERIA_LLM_PROVIDER y la clave o URL en .env."
+    read -r -p "Proveedor (groq, gemini u ollama) [$provider]: " chosen
     provider=${chosen:-$provider}
 fi
 case "$provider" in
-    groq) key_name=GROQ_API_KEY; model_name=AVERIA_GROQ_MODEL; fallback=openai/gpt-oss-20b ;;
-    gemini) key_name=GEMINI_API_KEY; model_name=AVERIA_GEMINI_MODEL; fallback=gemini-3.1-flash-lite ;;
+    groq) connection_name=GROQ_API_KEY; model_name=AVERIA_GROQ_MODEL; fallback=openai/gpt-oss-20b ;;
+    gemini) connection_name=GEMINI_API_KEY; model_name=AVERIA_GEMINI_MODEL; fallback=gemini-3.1-flash-lite ;;
+    ollama) connection_name=AVERIA_OLLAMA_URL; model_name=AVERIA_OLLAMA_MODEL; fallback=qwen2.5:7b ;;
     *) fail "Proveedor desconocido: $provider." ;;
 esac
-secret=$(setting "$key_name")
+connection_value=$(setting "$connection_name")
 model=$(setting "$model_name")
 model=${model:-$fallback}
-if $configure || [[ -z "$secret" ]]; then
-    [[ -t 0 ]] || fail "Falta $key_name. Añade la clave a .env o ejecuta --configure en un terminal."
+if $configure || [[ -z "$connection_value" ]]; then
+    [[ -t 0 ]] || fail "Falta $connection_name. Añádelo a .env o ejecuta --configure en un terminal."
     read -r -p "Modelo [$model]: " chosen
     model=${chosen:-$model}
-    read -rs -p "Clave $key_name (Intro para conservar la actual): " chosen
-    printf '\n'
-    secret=${chosen:-$secret}
-    [[ "$secret" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Introduce una clave de API válida."
     [[ "$model" =~ ^[A-Za-z0-9._:/-]+$ ]] || fail "Introduce un identificador de modelo válido."
+    if [[ "$provider" == ollama ]]; then
+        read -r -p "URL de Ollama [$connection_value]: " chosen
+        connection_value=${chosen:-$connection_value}
+        [[ "$connection_value" =~ ^https?://[^[:space:]?#$]+$ ]] || fail "Introduce una URL HTTP(S) válida."
+    else
+        read -rs -p "Clave $connection_name (Intro para conservar la actual): " chosen
+        printf '\n'
+        connection_value=${chosen:-$connection_value}
+        [[ "$connection_value" =~ ^[A-Za-z0-9._-]+$ ]] || fail "Introduce una clave de API válida."
+    fi
     save_settings
 fi
 export AVERIA_LLM_PROVIDER="$provider"
-export "$model_name=$model" "$key_name=$secret"
+export "$model_name=$model" "$connection_name=$connection_value"
 port=$(setting AVERIA_PORT)
 port=${port:-8002}
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) ||

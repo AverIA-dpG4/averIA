@@ -12,6 +12,7 @@ MAX_SOURCES = 8
 MAX_EXCERPT_CHARS = 1800
 MAX_HISTORY_MESSAGES = 4
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_OLLAMA_MODEL = "qwen2.5:7b"
 
 
 SYSTEM_INSTRUCTIONS = """\
@@ -83,11 +84,14 @@ def _get_provider_config():
     elif provider == "gemini":
         key_name = "GEMINI_API_KEY"
         default_model = "gemini-3.1-flash-lite"
+    elif provider == "ollama":
+        key_name = None
+        default_model = DEFAULT_OLLAMA_MODEL
     else:
-        raise ModelConfigurationError("Choose groq or gemini as the model provider.")
+        raise ModelConfigurationError("Choose groq, gemini or ollama as the model provider.")
 
-    api_key = os.getenv(key_name, "").strip()
-    if not api_key:
+    api_key = os.getenv(key_name, "").strip() if key_name else ""
+    if key_name and not api_key:
         raise ModelConfigurationError(f"Missing {key_name}.")
 
     model_name = f"AVERIA_{provider.upper()}_MODEL"
@@ -210,6 +214,54 @@ def _call_gemini(api_key: str, model: str, request_data: str) -> str:
     return _require_response_text(response.text)
 
 
+def _call_ollama(model: str, request_data: str) -> str:
+    base_url = os.getenv("AVERIA_OLLAMA_URL", "").strip()
+    try:
+        url = httpx.URL(base_url)
+    except httpx.InvalidURL:
+        raise ModelConfigurationError("Invalid AVERIA_OLLAMA_URL.") from None
+    if (
+        url.scheme not in ("http", "https")
+        or not url.host
+        or url.userinfo
+        or "?" in base_url
+        or "#" in base_url
+        or (url.port is not None and not 1 <= url.port <= 65535)
+    ):
+        raise ModelConfigurationError("Set AVERIA_OLLAMA_URL to the HTTP(S) base URL of Ollama.")
+
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_INSTRUCTIONS},
+            {"role": "user", "content": request_data},
+        ],
+        "stream": False,
+        "format": ANSWER_SCHEMA,
+        # Allow room for the retrieved excerpts, chat history and structured answer.
+        "options": {"num_ctx": 12288, "num_predict": 2400, "temperature": 0},
+    }
+    try:
+        response = httpx.post(
+            f"{str(url).rstrip('/')}/api/chat",
+            json=body,
+            timeout=httpx.Timeout(75.0, connect=5.0),
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        text = response.json()["message"]["content"]
+    except httpx.HTTPStatusError as error:
+        raise _provider_error(error.response.status_code) from None
+    except httpx.TimeoutException:
+        raise ModelProviderError("provider_timeout") from None
+    except httpx.RequestError:
+        raise ModelProviderError("provider_unavailable") from None
+    except (ValueError, KeyError, TypeError):
+        raise ModelProviderError("provider_invalid_response") from None
+
+    return _require_response_text(text)
+
+
 def _parse_model_answer(raw_text, sources):
     try:
         answer = ModelAnswer.model_validate_json(raw_text, strict=True)
@@ -255,8 +307,10 @@ def generate_answer(question, sources, history, *, vehicle_version=None) -> dict
     provider, api_key, model = _get_provider_config()
     if provider == "groq":
         raw_text = _call_groq(api_key, model, request_data)
-    else:
+    elif provider == "gemini":
         raw_text = _call_gemini(api_key, model, request_data)
+    else:
+        raw_text = _call_ollama(model, request_data)
 
     status, text, cited_sources = _parse_model_answer(raw_text, selected_sources)
     return {
