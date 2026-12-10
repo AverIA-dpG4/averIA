@@ -83,6 +83,10 @@ flutter run -d windows
 
 Configura Visual Studio con la carga de desarrollo de escritorio en C++ para Windows. Si cambiaste `AVERIA_PORT`, añade `--dart-define=AVERIA_API_URL=http://127.0.0.1:TU_PUERTO` al comando de Flutter.
 
+### Desplegar una release
+
+Para instalar el backend desde la imagen de GHCR y conectar el APK, sigue el [manual de despliegue](DEPLOY.md).
+
 ### Backend con Docker Compose
 
 Requiere Docker con el complemento Compose. Si aún no tienes `.env`, créalo desde la raíz del proyecto:
