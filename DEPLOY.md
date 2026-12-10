@@ -2,11 +2,11 @@
 
 Esta guía sirve para instalar el **backend de AverIA** en Docker y conectarle el **APK Android** de la misma release. Los comandos del servidor se ejecutan en Bash sobre Linux o Ubuntu en WSL2 con Docker Engine para Linux, Docker Compose con soporte de `up --wait` y `--wait-timeout`, `curl` y `unzip`. La arquitectura de la imagen de release es `linux/amd64`.
 
-## 1. Obtener la versión
+## 1. Descargar `compose.ghcr.yaml` y guardarlo como `compose.yaml`
 
-Abre la [página de releases](https://github.com/AverIA-dpG4/averIA/releases). Para `v1.2.0`, espera a que el workflow de publicación haya terminado y comprueba que aparecen **Source code (zip)**, **averia-v1.2.0.apk** y el enlace al paquete del backend. Descarga el ZIP en el servidor y el APK en el móvil. Si la release todavía no aparece o falta el paquete, la entrega de esa versión está pendiente.
+El objetivo es tener `~/averia-deploy/compose.yaml` en el servidor. En la [release de AverIA](https://github.com/AverIA-dpG4/averIA/releases), descarga **Source code (zip)** de la versión que vas a desplegar. El comando `unzip` de abajo extrae `compose.ghcr.yaml` y lo guarda con el nombre `compose.yaml` en un solo paso.
 
-En el servidor, usa una carpeta privada y estable para la instalación. Sustituye la ruta del ZIP por la de tu descarga. Del ZIP solo necesitas el fichero de Compose.
+Para `v1.2.0`, descarga también **averia-v1.2.0.apk** en el móvil y comprueba que las notas enlazan el paquete del backend. Sustituye la ruta del ZIP por la de tu descarga.
 
 ```bash
 umask 077
