@@ -372,6 +372,7 @@ class _AccesoState extends State<Acceso> {
   bool _registro = false;
   bool _ocupado = false;
   bool _mostrarClave = false;
+  bool _aceptaPrivacidad = false;
   String? _aviso;
 
   @override
@@ -383,8 +384,75 @@ class _AccesoState extends State<Acceso> {
     super.dispose();
   }
 
+  void _mostrarPoliticaPrivacidad() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.privacy_tip_outlined, color: widget.colorAcento),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('Protección de Datos · RGPD')),
+          ],
+        ),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Información básica sobre Protección de Datos:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 12),
+              Text('• Responsable: ARSOFT / Proyecto AverIA.'),
+              SizedBox(height: 6),
+              Text(
+                '• Finalidad: Gestión del acceso de usuarios, autenticación y almacenamiento de consultas técnicas para el diagnóstico de averías.',
+              ),
+              SizedBox(height: 6),
+              Text(
+                '• Legitimación: Consentimiento expreso del interesado y ejecución de la relación laboral o académica.',
+              ),
+              SizedBox(height: 6),
+              Text(
+                '• Conservación y cesión: Los datos se almacenan de forma segura en los servidores internos del sistema y no se cederán a terceros salvo obligación legal.',
+              ),
+              SizedBox(height: 6),
+              Text(
+                '• Derechos: Puedes ejercer tus derechos de acceso, rectificación, supresión y oposición contactando con el administrador del sistema.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cerrar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              setState(() {
+                _aceptaPrivacidad = true;
+                _aviso = null;
+              });
+              Navigator.of(context).pop();
+            },
+            child: const Text('Aceptar y continuar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _enviar() async {
     if (_ocupado || !_formulario.currentState!.validate()) return;
+    if (!_aceptaPrivacidad) {
+      setState(() {
+        _aviso = 'Debes aceptar la política de privacidad y protección de datos.';
+      });
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _ocupado = true;
@@ -558,6 +626,51 @@ class _AccesoState extends State<Acceso> {
                                     : null,
                               ),
                             ],
+                            const SizedBox(height: 16),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: Checkbox(
+                                    value: _aceptaPrivacidad,
+                                    onChanged: _ocupado
+                                        ? null
+                                        : (valor) => setState(() {
+                                              _aceptaPrivacidad = valor ?? false;
+                                              if (_aceptaPrivacidad) {
+                                                _aviso = null;
+                                              }
+                                            }),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Wrap(
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        'Acepto el almacenamiento y tratamiento de mis datos según la ',
+                                        style: tema.textTheme.bodySmall,
+                                      ),
+                                      InkWell(
+                                        onTap: _mostrarPoliticaPrivacidad,
+                                        child: Text(
+                                          'Política de Privacidad',
+                                          style: tema.textTheme.bodySmall?.copyWith(
+                                            color: widget.colorAcento,
+                                            fontWeight: FontWeight.w600,
+                                            decoration: TextDecoration.underline,
+                                          ),
+                                        ),
+                                      ),
+                                      Text('.', style: tema.textTheme.bodySmall),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                             if (aviso != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 14),
@@ -577,7 +690,7 @@ class _AccesoState extends State<Acceso> {
                                   ),
                                 ),
                               ),
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 20),
                             FilledButton(
                               onPressed: _ocupado ? null : _enviar,
                               child: Text(
