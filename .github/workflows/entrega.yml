@@ -1,20 +1,16 @@
 name: Entrega de AverIA
 
 on:
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       allow_local_http:
         description: Permitir HTTP local en el APK de la demo
         type: boolean
         default: true
-      publish_image:
-        description: Publicar en GHCR después de aprobar el commit y la release
-        type: boolean
-        default: false
-      release_tag:
-        description: Tag de la release aprobada para publicar la imagen
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -42,8 +38,16 @@ jobs:
       - name: Compilar y comprobar Flutter
         env:
           AVERIA_API_URL: ${{ vars.AVERIA_API_URL }}
-          AVERIA_ALLOW_LOCAL_HTTP: ${{ inputs.allow_local_http }}
+          AVERIA_ALLOW_LOCAL_HTTP: ${{ github.event_name != 'workflow_dispatch' || inputs.allow_local_http }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          if [[ -n "$RELEASE_TAG" ]]; then
+            version="$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?)(\+[0-9]+)?$/\1/p' pubspec.yaml)"
+            if [[ -z "$version" || "v$version" != "$RELEASE_TAG" ]]; then
+              echo "El tag debe coincidir con la versión de Flutter en pubspec.yaml." >&2
+              exit 1
+            fi
+          fi
           flutter pub get --enforce-lockfile
           flutter test --no-pub
           flutter build apk --release --no-pub \
@@ -57,51 +61,63 @@ jobs:
 
   docker:
     name: Compilar la imagen del backend
+    if: github.event_name != 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Construir la imagen de ensayo
-        run: docker build --platform linux/amd64 --tag "averia-local:$GITHUB_SHA" .
+      - run: docker build --platform linux/amd64 --tag "averia-local:$GITHUB_SHA" .
 
-  ghcr:
-    name: Publicar la imagen aprobada en GHCR
-    if: inputs.publish_image
-    needs: [apk, docker]
+  publicar:
+    name: Publicar el paquete y adjuntar el APK
+    if: github.event_name == 'release' && github.event.action == 'published'
+    needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verificar que la release aprobada corresponde a este commit
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Recuperar el APK de esta ejecución
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
-            echo "Indica el tag de la release aprobada." >&2
-            exit 1
-          fi
           test "$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
-      - name: Publicar la imagen de la release
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          GH_TOKEN: ${{ github.token }}
+          gh run download "$GITHUB_RUN_ID" --name "averia-apk-$GITHUB_SHA" --dir "$RUNNER_TEMP/apk"
+          mv "$RUNNER_TEMP/apk/app-release.apk" "$RUNNER_TEMP/averia-$RELEASE_TAG.apk"
+      - name: Publicar la imagen del tag en GHCR
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG"
           docker build --platform linux/amd64 \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$image:$RELEASE_TAG" .
+            --tag "$image" .
           trap 'docker logout ghcr.io >/dev/null' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$RELEASE_TAG"
-          printf 'Imagen publicada: `%s:%s`\n' "$image" "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          docker push "$image"
+      - name: Adjuntar el APK y enlazar el paquete en las notas
+        run: |
+          apk="averia-$RELEASE_TAG.apk"
+          gh release view "$RELEASE_TAG" --json assets,body > "$RUNNER_TEMP/release.json"
+          digest="$(jq -r --arg apk "$apk" '.assets[] | select(.name == $apk) | .digest' "$RUNNER_TEMP/release.json")"
+          if [[ -z "$digest" ]]; then
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$apk"
+          else
+            test "$digest" = "sha256:$(sha256sum "$RUNNER_TEMP/$apk" | cut -d' ' -f1)"
+          fi
+          repo="${GITHUB_REPOSITORY,,}"
+          package="$GITHUB_SERVER_URL/orgs/$GITHUB_REPOSITORY_OWNER/packages/container/package/${repo##*/}"
+          notes="$RUNNER_TEMP/release-notes.md"
+          jq -r '.body // ""' "$RUNNER_TEMP/release.json" > "$notes"
+          if ! grep -Fq "($package)" "$notes"; then
+            printf '\n[Imagen Docker del backend en GHCR](%s) · `ghcr.io/%s:%s`\n' "$package" "${GITHUB_REPOSITORY,,}" "$RELEASE_TAG" >> "$notes"
+            gh release edit "$RELEASE_TAG" --notes-file "$notes"
+          fi
