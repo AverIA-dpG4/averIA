@@ -1,0 +1,26 @@
+name: averia-release
+
+services:
+  api:
+    image: ${AVERIA_IMAGE:?Indica el tag o digest de GHCR en .env}
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${AVERIA_BIND_IP:-127.0.0.1}:${AVERIA_PORT:-8002}:8002"
+    env_file: ./averia-api.env
+    volumes:
+      - estado:/state
+      - modelos:/cache/huggingface
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30m
+
+volumes:
+  estado:
+  modelos:
