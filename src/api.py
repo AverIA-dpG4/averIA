@@ -20,7 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import file_manager
 from .auth_routes import AdminUser, CurrentUser, handle_validation_error, router as accounts_router
-from .chat_context import SearchTurn, resolve_question
+from .chat_context import SearchTurn, resolve_question, social_reply, technical_history
 from .chunk_utils import ALL_VERSIONS, extract_document_revisions, extract_refs
 from .config import DB_PATH
 from .database import conversations
@@ -308,6 +308,10 @@ def _prepare_reply(
     content: str, history: list[dict], *, vehicle_version: VehicleVersion | None,
     index_path: str | Path,
 ) -> tuple[dict, int]:
+    if text := social_reply(content):
+        return {"text": text, "status": "answered"}, 201
+
+    history = technical_history(history)
     turn = resolve_question(content, history, vehicle_version)
     if turn.clarification:
         return {"text": turn.clarification, "status": "needs_clarification"}, 201

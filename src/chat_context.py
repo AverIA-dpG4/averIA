@@ -30,6 +30,38 @@ REFERENTIAL_QUESTION = re.compile(
     r"\b(?:ese c[oó]digo|esa pieza|ese componente|ese testigo|ese procedimiento)\b", re.I,
 )
 
+GREETING_REPLY = "¡Hola! ¿En qué puedo ayudarte con tu ThermoDrive?"
+FAREWELL_REPLY = "¡Hasta luego! Si tienes otra consulta sobre tu ThermoDrive, aquí estaré."
+THANKS_REPLY = "¡De nada! Si tienes otra consulta sobre tu ThermoDrive, dime."
+SOCIAL_REPLIES = {
+    "hola": GREETING_REPLY,
+    "buenas": GREETING_REPLY,
+    "buenos días": GREETING_REPLY,
+    "buenas tardes": GREETING_REPLY,
+    "buenas noches": GREETING_REPLY,
+    "adiós": FAREWELL_REPLY,
+    "adios": FAREWELL_REPLY,
+    "hasta luego": FAREWELL_REPLY,
+    "gracias": THANKS_REPLY,
+    "muchas gracias": THANKS_REPLY,
+}
+
+
+def social_reply(content: str) -> str | None:
+    normalized = " ".join(content.casefold().split()).strip(" ¡!¿?.,…")
+    return SOCIAL_REPLIES.get(normalized)
+
+
+def technical_history(history: list[dict]) -> list[dict]:
+    messages = []
+    social_turn = False
+    for message in history:
+        if message["sender"] == "user":
+            social_turn = social_reply(message["content"]) is not None
+        if not social_turn:
+            messages.append(message)
+    return messages
+
 
 @dataclass(frozen=True)
 class SearchTurn:

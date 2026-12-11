@@ -83,7 +83,15 @@ def test_chat_resolves_version_and_component_before_retrieval(tmp_path, monkeypa
             return response.json()
 
         path = new_chat()
+        greeting = send(path, "hola")
+        assert greeting["status"] == "answered"
+        assert greeting["assistant_message"]["content"].startswith("¡Hola!")
+        assert greeting["assistant_message"]["sources"] == []
+        assert greeting["assistant_message"]["model"] is None
+        assert not queries and not versions
         assert send(path, PUMP)["status"] == "needs_clarification"
+        assert send(path, "¡HOLA!")["status"] == "answered"
+        assert len(queries) == len(versions) == 1
         assert send(path, "1.0")["status"] == "answered"
         assert send(path, "V1.1")["status"] == "answered"
         assert queries[:3] == [(PUMP, None), (PUMP, "V1.0"), (PUMP, "V1.1")]
@@ -91,6 +99,7 @@ def test_chat_resolves_version_and_component_before_retrieval(tmp_path, monkeypa
 
         path = new_chat()
         assert send(path, "La bomba no funciona.")["status"] == "needs_clarification"
+        assert send(path, "hola")["status"] == "answered"
         assert send(path, "CMP-02")["status"] == "answered"
         assert queries[-1][0].startswith("La bomba no funciona.\n")
         assert "CMP-02" in queries[-1][0]
@@ -105,6 +114,10 @@ def test_chat_resolves_version_and_component_before_retrieval(tmp_path, monkeypa
         path = new_chat()
         assert send(path, "¿Qué cambia en V1.0 y V1.1?")["status"] == "answered"
         assert [version for _, version in queries[-2:]] == ["V1.0", "V1.1"]
+
+        mixed = "Hola, ¿qué significa HTM-0405?"
+        assert send(new_chat(), mixed)["status"] == "answered"
+        assert queries[-1][0] == mixed
 
 
 def test_all_versions_keeps_partial_revisions_and_follows_up(tmp_path, monkeypatch):
