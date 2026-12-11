@@ -84,13 +84,16 @@ def test_ollama_chat_returns_structured_answer_with_sources(
         body = kwargs["json"]
         assert body["model"] == expected_model
         assert body["stream"] is False
-        assert body["format"] == llm.ANSWER_SCHEMA
-        assert body["messages"][0] == {"role": "system", "content": llm.SYSTEM_INSTRUCTIONS}
+        assert body["format"] == llm.OLLAMA_ANSWER_SCHEMA
+        assert body["messages"][0] == {"role": "system", "content": llm.OLLAMA_INSTRUCTIONS}
         sent = json.loads(body["messages"][1]["content"])
         assert sent["vehicle_version"] == "V1.0"
         assert sent["fragments"][0]["document_version"] == "1.0"
         assert sent["fragments"][0]["text"] == SOURCE["excerpt"]
-        answer = {"status": "answered", "text": "El rango es 3-5 A.", "citations": [1]}
+        answer = {
+            "status": "answered", "text": "El rango es 3-5 A.", "citations": [1],
+            "criticality": [], "safety_notices": [],
+        }
         return httpx.Response(
             200, request=httpx.Request("POST", url),
             json={"message": {"role": "assistant", "content": json.dumps(answer)}, "done": True},
@@ -100,6 +103,123 @@ def test_ollama_chat_returns_structured_answer_with_sources(
     assert llm.generate_answer("¿Qué rango se aplica?", [SOURCE], [], vehicle_version="V1.0") == {
         "status": "answered", "text": "El rango es 3-5 A.", "sources": [SOURCE], "model": expected_model,
     }
+
+
+@pytest.mark.parametrize("with_amendment", [False, True])
+def test_ollama_recovers_documented_dtc_warnings_when_omitted(with_amendment):
+    dtc = {
+        "doc_code": "HTM240-DTC-001",
+        "document_status": "current",
+        "applicable_versions": ["V1.0", "V1.1", "V2.0"],
+        "excerpt": (
+            "[HTM240-DTC-001 — HTM-0101 — Sobretemperatura del motor]\n"
+            "- Severidad: Alta\n"
+            "- Riesgo de continuar circulando: Alto: detener el vehículo en cuanto sea seguro\n"
+            "- Documento de referencia: HTM240-DIA-001"
+        ),
+    }
+    diagnosis = {"doc_code": "HTM240-DIA-001", "excerpt": "Sobretemperatura del motor."}
+    sources = [dtc, diagnosis]
+    if with_amendment:
+        sources.append({
+            "doc_code": "HTM240-BOL-001",
+            "excerpt": "Corrección del riesgo de circulación para HTM-0101.",
+        })
+    answer = {
+        "status": "answered",
+        "text": "Sobretemperatura del motor.",
+        "citations": [2],
+        "criticality": [],
+        "safety_notices": [],
+    }
+
+    status, text, cited = llm._parse_model_answer(
+        json.dumps(answer), sources, ollama_question="¿Qué significa HTM-0101 y qué hago si aparece?",
+    )
+
+    assert status == "answered"
+    if with_amendment:
+        assert text == "Sobretemperatura del motor."
+        assert cited == [diagnosis]
+    else:
+        assert text == (
+            "**Criticidad:** Alta\n\n"
+            "**Avisos de seguridad**\n\n"
+            "- Alto: detener el vehículo en cuanto sea seguro\n\n"
+            "Sobretemperatura del motor."
+        )
+        assert cited == [dtc, diagnosis]
+
+
+def test_ollama_places_supported_warnings_first_and_discards_invented_quotes():
+    safety = {"doc_code": "HTM240-SEG-001", "excerpt": "Suspender la prueba si aparece humo."}
+    answer = {
+        "status": "answered",
+        "text": "La prueba tiene una condición de parada.",
+        "citations": [2],
+        "criticality": [{"source": 1, "quote": "Severidad: muy alta"}],
+        "safety_notices": [
+            {"source": 1, "quote": "Suspender la prueba si aparece humo."},
+            {"source": 3, "quote": "Continuar con la prueba."},
+        ],
+    }
+
+    _, text, cited = llm._parse_model_answer(
+        json.dumps(answer), [safety, SOURCE], ollama_question="¿Cuándo suspendo la prueba?",
+    )
+
+    assert text == (
+        "**Avisos de seguridad**\n\n"
+        "- Suspender la prueba si aparece humo.\n\n"
+        "La prueba tiene una condición de parada."
+    )
+    assert cited == [safety, SOURCE]
+
+
+@pytest.mark.parametrize("sections_before_body", [True, False])
+def test_ollama_shows_dtc_sections_once_when_also_generated_in_text(sections_before_body):
+    risk = "Alto: seguir criterios de HTM240-ADV-001"
+    labeled_risk = f"Riesgo de continuar circulando: {risk}"
+    dtc = {
+        "doc_code": "HTM240-DTC-001",
+        "document_status": "current",
+        "applicable_versions": ["V1.0", "V1.1", "V2.0"],
+        "excerpt": (
+            "[HTM240-DTC-001 — HTM-0405 — Activación simultánea de múltiples testigos térmicos]\n"
+            f"- Severidad: Alta\n- {labeled_risk}\n- Documento de referencia: HTM240-ADV-001"
+        ),
+    }
+    extra_notice = "Suspender la prueba si aparece humo."
+    procedure = {"doc_code": "HTM240-PRC-012", "excerpt": extra_notice}
+    body = (
+        "El código HTM-0405 indica la activación simultánea de varios testigos térmicos.\n\n"
+        "1. Comprueba los testigos.\n"
+        f"2. Si estás realizando la prueba: {extra_notice}"
+    )
+    duplicated_sections = (
+        f"**Criticidad:** Alta\n\n## **Avisos de seguridad**\n\n- {labeled_risk}\n"
+        "- No aplica parada inmediata; es una condición de confort y eficiencia."
+    )
+    answer = {
+        "status": "answered",
+        "text": f"{duplicated_sections}\n\n{body}" if sections_before_body else f"{body}\n\n{duplicated_sections}",
+        "citations": [1],
+        "criticality": [{"source": 1, "quote": "Severidad: Alta"}],
+        "safety_notices": [
+            {"source": 1, "quote": labeled_risk},
+            {"source": 2, "quote": extra_notice},
+        ],
+    }
+
+    status, text, cited = llm._parse_model_answer(
+        json.dumps(answer), [dtc, procedure], ollama_question="y htm0405",
+    )
+
+    assert status == "answered"
+    assert text == (
+        f"**Criticidad:** Alta\n\n**Avisos de seguridad**\n\n- {risk}\n- {extra_notice}\n\n{body}"
+    )
+    assert cited == [dtc, procedure]
 
 
 @pytest.mark.parametrize("url", ["", "ollama.internal:11434", "http://ollama.internal:abc"])
