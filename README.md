@@ -1,5 +1,8 @@
 # **AverIA**
 
+[![Compilación](https://github.com/AverIA-dpG4/averIA/actions/workflows/compilacion.yml/badge.svg?branch=main&event=push)](https://github.com/AverIA-dpG4/averIA/actions/workflows/compilacion.yml)
+[![Tests](https://github.com/AverIA-dpG4/averIA/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/AverIA-dpG4/averIA/actions/workflows/tests.yml)
+
 Sistema de asistencia técnica y diagnóstico automotriz basado en generación aumentada por recuperación (RAG). El proyecto permite consultar la documentación técnica oficial del vehículo ThermoDrive HTM-240 en lenguaje natural, con respuestas apoyadas en fragmentos del manual y citas verificables.
 
 ## Sobre los ficheros base
