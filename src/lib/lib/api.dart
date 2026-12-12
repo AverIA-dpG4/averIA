@@ -281,7 +281,8 @@ class AveriaApi {
         '/conversations/$id/messages',
         sesion: sesion,
         datos: {'content': pregunta},
-        segundos: 90,
+        // Ollama allows a 120-second read; leave time for retrieval too.
+        segundos: 135,
       ) as Datos;
 
   Future<Uint8List> pdfFuente(

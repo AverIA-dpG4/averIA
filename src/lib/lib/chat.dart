@@ -199,7 +199,9 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     } on ErrorApi catch (e) {
       _error(e);
-      if (mounted && e.codigo == 0 && _id != null) {
+      if (mounted &&
+          _id != null &&
+          (e.codigo == 0 || const {502, 503, 504}.contains(e.codigo))) {
         try {
           final guardados = await _api.mensajes(_sesion, _id!);
           if (!mounted) return;
