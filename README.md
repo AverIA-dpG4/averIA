@@ -31,7 +31,7 @@ AverIA ayuda a localizar y contrastar información. No sustituye el diagnóstico
 
 Si alguien ya instaló el servidor, **no necesitas Docker, Python ni una clave de Gemini o Groq**. Solo necesitas la aplicación y la dirección que te dé el responsable de la instalación.
 
-1. En Android, descarga el APK de confianza que te facilite tu organización. Si tienes permiso para consultar [Releases](https://github.com/AverIA-dpG4/averIA/releases), descarga el APK de la versión indicada en **Assets**. La versión `v1.3.0` tiene el archivo `averia-v1.3.0.apk`; el ZIP que GitHub llama **Source code** no es el instalador. En escritorio, si no te entregan una aplicación ya compilada, sigue [la preparación del cliente](#instalar-el-cliente-por-sistema).
+1. En Android, descarga el APK de confianza que te facilite tu organización. Si tienes permiso para consultar [Releases](https://github.com/AverIA-dpG4/averIA/releases), descarga el APK de la versión indicada en **Assets**. Para `v1.4.0`, el APK esperado es `averia-v1.4.0.apk`. Descárgalo cuando aparezca en [Assets de `v1.4.0`](https://github.com/AverIA-dpG4/averIA/releases/tag/v1.4.0). El ZIP **Source code** contiene el código, no el instalador. En escritorio, si no te entregan una aplicación ya compilada, sigue [la preparación del cliente](#instalar-el-cliente-por-sistema).
 2. Abre AverIA. En la pantalla inicial, pulsa **URL del servidor**, pega la dirección completa (por ejemplo, `https://averia.example.org`) y pulsa **Guardar**. No añadas `/health` ni `/api`. Si tu organización usa una VPN, conéctala antes.
 3. Pulsa **¿No tienes cuenta? Registrarme** o inicia sesión si ya tienes una cuenta para ese servidor. La contraseña nueva debe tener al menos ocho caracteres.
 4. Abre **Nueva conversación**, selecciona la versión del vehículo si la conoces y escribe la primera consulta.
@@ -42,7 +42,7 @@ Si alguien ya instaló el servidor, **no necesitas Docker, Python ni una clave d
 
 - **Preguntar.** Elige **V1.0**, **V1.1**, **V2.0** o **Todas** al abrir la conversación. Ejemplo: «¿Qué significa el código HTM-0142 en V2.0?». Si te pide la versión, puedes contestar «V2.0» en el mismo chat. También puedes iniciar una consulta desde las preguntas sugeridas.
 - **Verificar.** Despliega **Fuentes técnicas** debajo de la respuesta y pulsa **Abrir PDF** para consultar la página citada. Si el responsable retira o sustituye un documento, puede que una cita antigua ya no abra su PDF. Revisa siempre los valores y las instrucciones de seguridad en el manual.
-- **Volver a un chat.** Ábrelo en el historial. En **Opciones de conversación** puedes **Renombrar** o **Eliminar**. Eliminar lo retira de tu historial; no equivale a borrar el registro de auditoría. Puedes marcar una respuesta como útil o poco útil.
+- **Volver a un chat.** Ábrelo en el historial. En **Opciones de conversación** puedes **Renombrar** o **Eliminar**. Eliminar lo retira de tu historial; no equivale a borrar el registro de auditoría. Debajo de cada respuesta puedes marcarla como útil (👍) o poco útil (👎) y dejar un comentario opcional. Puedes editar o quitar el comentario más adelante; la valoración se conserva al volver a abrir la conversación.
 - **Cambiar de servidor o cerrar sesión.** En **Perfil y ajustes** encontrarás ambas opciones. Al cambiar de servidor, vuelve a iniciar sesión: las cuentas y el historial pertenecen al servidor donde se crearon. **Usar valor de compilación** recupera la dirección original de esa instalación.
 
 ## Gestionar documentos
@@ -75,15 +75,15 @@ El servidor aloja las cuentas, conversaciones e índice. Extrae y busca localmen
 
 **Antes de empezar.** Instala Git, [Docker con Compose](https://docs.docker.com/compose/install/) y `curl` en la máquina que vaya a alojar la API. Compose debe aceptar `up --wait`. En Windows, usa Docker Desktop con integración WSL 2 y ejecuta los comandos de servidor en Bash dentro de WSL. En macOS, usa Docker Desktop. La imagen precompilada de este proyecto se genera para Linux amd64; en otras arquitecturas valida la construcción desde código o usa un servidor compatible.
 
-En los métodos desde código, usa una copia de la versión elegida del repositorio y ejecuta lo siguiente en su raíz. Si ya hay un `.env`, este comando lo conserva:
+En los métodos desde código, descarga la versión `v1.4.0`. Si tienes acceso al repositorio, clona ese tag para que el código coincida con esta guía. Si ya hay un `.env`, el último comando lo conserva:
 
 ```bash
-git clone https://github.com/AverIA-dpG4/averIA.git
+git clone --branch v1.4.0 --depth 1 https://github.com/AverIA-dpG4/averIA.git
 cd averIA
 test -f .env || (umask 077; cp .env.example .env)
 ```
 
-Si tu organización te entrega un ZIP del código en lugar de acceso a Git, descomprímelo, entra en la carpeta y ejecuta solo la última línea. Arranca únicamente una modalidad por puerto. La primera puesta en marcha descarga el modelo de búsqueda BGE-M3 si no está en caché, e indexa la documentación base. No borres volúmenes para solucionar una espera inicial.
+Si tu organización te entrega un ZIP del código en lugar de acceso a Git, descomprímelo, entra en la carpeta y ejecuta solo la última línea. Arranca únicamente una modalidad por puerto. La primera puesta en marcha descarga el modelo de búsqueda BGE-M3 si no está en caché, e indexa la documentación base. No borres volúmenes para solucionar una espera inicial. En Compose, `AVERIA_PORT` cambia el puerto en el servidor (por defecto `8002`); el puerto interno de la API sigue siendo `8002`. Usa la dirección publicada que indique `docker compose port api 8002`, con los mismos archivos `-f` del arranque.
 
 **Datos y privacidad.** Usa únicamente documentos y consultas que estés autorizado a procesar. Con Gemini o Groq, el proveedor externo recibe la consulta, contexto y fragmentos recuperados que se usan para la respuesta; elige Ollama cuando esos datos deban permanecer en tu infraestructura. Revisa el acceso a la máquina y a las copias de seguridad incluso con Ollama. Nunca compartas `.env` ni guardes la clave en Flutter. Para redistribuir un ZIP, un repositorio o una imagen verifica por separado los permisos del software, los recursos y los PDFs incluidos; el acceso al material no autoriza a publicarlo.
 
@@ -99,7 +99,8 @@ En `.env`, selecciona **uno** de estos proveedores e introduce una clave válida
 ```bash
 docker compose config --quiet
 docker compose up -d --build --wait --wait-timeout 1800 api
-curl -fsS http://127.0.0.1:8002/health
+publicacion=$(docker compose port api 8002)
+curl -fsS "http://$publicacion/health"
 ```
 
 Cuando veas `{"status":"ok"}`, abre [el cliente](#instalar-el-cliente-por-sistema) en ese ordenador. En Linux, si ya tienes Flutter, `bash start.sh --build` es un atajo para configurar el proveedor, preparar el backend y abrir el cliente en una sola terminal. `bash start.sh --configure` vuelve a preguntar por el proveedor. En una instalación ya construida, el siguiente arranque normalmente no necesita `--build`.
@@ -134,7 +135,8 @@ Arranca Ollama, descarga el modelo y levanta AverIA. Usa el mismo nombre de mode
 docker compose -f compose.yaml -f compose.ollama.yaml up -d ollama
 docker compose -f compose.yaml -f compose.ollama.yaml exec -T ollama ollama pull qwen2.5:7b
 docker compose -f compose.yaml -f compose.ollama.yaml up -d --build --wait --wait-timeout 1800 api
-curl -fsS http://127.0.0.1:8002/health
+publicacion=$(docker compose -f compose.yaml -f compose.ollama.yaml port api 8002)
+curl -fsS "http://$publicacion/health"
 ```
 
 Abre [el cliente](#instalar-el-cliente-por-sistema) en el ordenador. Esta plantilla usa CPU salvo que configures y verifiques GPU. Una vez descargados BGE-M3 y el modelo de Ollama, la generación no necesita una API externa. Para operar sin Internet, conserva ambas cachés, verifica la instalación desconectada y usa `HF_HUB_OFFLINE=1` después de que BGE-M3 esté disponible.
@@ -179,17 +181,17 @@ Abre [el cliente](#instalar-el-cliente-por-sistema) en el ordenador. Esta planti
 
 Usa un proxy HTTPS autorizado por tu organización o una red privada con [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve). Para Serve, con Tailscale operativo en el servidor y los dispositivos autorizados:
 
-1. En el backend debe responder `curl -fsS http://127.0.0.1:8002/health`. Ejecuta `tailscale serve status`. Si la ruta ya existe, reutilízala. Si no existe y el puerto está disponible, ejecuta en el servidor:
+1. Verifica primero `/health` en la dirección local donde escucha la API. Los comandos siguientes usan `127.0.0.1:8002`; si has cambiado `AVERIA_PORT` en Compose, sustituye `8002` por el puerto publicado. Ejecuta `tailscale serve status`. Si la ruta ya existe, reutilízala. Si no existe y el puerto HTTPS está libre, ejecuta en el servidor:
 
    ```bash
    sudo tailscale serve --bg --https=8443 http://127.0.0.1:8002
    tailscale serve status
    ```
 
-2. Usa la URL exacta que devuelve el comando. Si aparece `400 Invalid host header`, añade su nombre DNS, sin `https://` ni puerto, a `AVERIA_ALLOWED_HOSTS`, sin quitar los valores actuales. Aplica de nuevo el mismo comando Compose de arranque. Las instalaciones desde código usan `.env`; la imagen publicada usa `averia-api.env`.
+2. Usa la URL exacta que devuelve el comando. Si el proxy reenvía ese nombre DNS a la API, añádelo a `AVERIA_ALLOWED_HOSTS` sin `https://` ni puerto y conserva los valores anteriores. Haz lo mismo si recibes `400 Invalid host header`. Aplica de nuevo el mismo comando Compose de arranque. Las instalaciones desde código usan `.env`; la imagen publicada usa `averia-api.env`.
 3. Desde el dispositivo que vaya a usar AverIA, comprueba la URL de Serve con `/health` al final. Introduce después la URL base en **URL del servidor**. Autoriza en la red privada solo a los usuarios previstos. No uses Funnel para un despliegue privado.
 
-**Alternativa de escritorio: túnel SSH.** Si ya tienes acceso SSH autorizado al servidor, deja abierto este túnel:
+**Alternativa de escritorio: túnel SSH.** Si ya tienes acceso SSH autorizado al servidor, deja abierto el túnel. Cambia el último `8002` si el puerto publicado en el servidor es otro:
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18002:127.0.0.1:8002 usuario@servidor
@@ -199,21 +201,13 @@ Desde otra terminal, comprueba `curl -fsS http://127.0.0.1:18002/health`. Usa `h
 
 ### Otras opciones para el servidor
 
-**Imagen de una release.** Solo si las notas de [Releases](https://github.com/AverIA-dpG4/averIA/releases) enlazan una imagen accesible, copia `compose.ghcr.yaml` a una carpeta de despliegue. En su `.env`, configura `AVERIA_IMAGE` con la referencia exacta indicada y opcionalmente `AVERIA_PORT`. La imagen `ghcr.io/averia-dpg4/averia:v1.3.0` existe, pero **es privada**: necesitas permiso de lectura y autenticar Docker en GHCR. Que exista una release en GitHub no hace pública su imagen. Crea `averia-api.env` con las variables de **un** proveedor y `AVERIA_ALLOWED_HOSTS=127.0.0.1,localhost,10.0.2.2`, ampliadas si usas proxy. No pongas la clave en el `.env` de la imagen. Esta definición usa Linux amd64.
-
-```bash
-chmod 600 .env averia-api.env
-docker compose -f compose.ghcr.yaml config --quiet
-docker compose -f compose.ghcr.yaml pull api
-docker compose -f compose.ghcr.yaml up -d --wait --wait-timeout 1800 api
-curl -fsS http://127.0.0.1:8002/health
-```
+**Imagen de `v1.4.0` en GHCR.** La referencia esperada es `ghcr.io/averia-dpg4/averia:v1.4.0`. Úsala cuando la publicación haya terminado, las notas de [la release](https://github.com/AverIA-dpG4/averIA/releases/tag/v1.4.0) enlacen el paquete y hayas comprobado que tu cuenta puede descargarlo. Para esta entrega, cuenta con que GHCR requiere **permiso de lectura del paquete y autenticación en Docker**; el acceso al repositorio o a las notas de la release no garantiza ese permiso. La imagen es para Linux amd64. Sigue [la guía de despliegue de GHCR](DEPLOY.md) para descargar la imagen, configurar el proveedor y conectar el móvil por HTTPS.
 
 **Sin Docker, para desarrollo.** Con Python 3.12 y `curl` en Linux, prepara el mismo `.env` y ejecuta `bash start.sh --local --backend-only` desde la raíz. El script instala dependencias en `.venv312`, prepara el índice y deja la API en la terminal. Si Ollama está instalado en ese mismo equipo sin contenedor, usa `http://127.0.0.1:11434`. Esta variante no usa los volúmenes Docker: no esperes las mismas cuentas o conversaciones sin migrar los datos.
 
 ## Instalar el cliente por sistema
 
-Si te han dado una aplicación y una URL, usa directamente [Empezar en el taller](#empezar-en-el-taller). Lo siguiente es para quien prepara la instalación. Para reproducir la compilación, usa **Flutter 3.50.0**, la misma versión que fijan los flujos de GitHub. El mínimo declarado en `pubspec.yaml` no garantiza que otra versión del SDK acepte el fichero de dependencias bloqueadas. Si falla la resolución, comprueba primero `flutter --version`; no regeneres el lockfile para instalar una release.
+Si te han dado una aplicación y una URL, usa directamente [Empezar en el taller](#empezar-en-el-taller). Lo siguiente es para quien prepara la instalación. Para reproducir la compilación, usa **Flutter 3.50.0**, la misma versión que fijan los flujos de GitHub. Para Android, el flujo también usa **Java 21**; el backend se ejecuta con **Python 3.12**. El mínimo declarado en `pubspec.yaml` no garantiza que otra versión del SDK acepte el fichero de dependencias bloqueadas. Si falla la resolución, comprueba primero `flutter --version`; no regeneres el lockfile para instalar una release.
 
 | Sistema | Estado del destino en esta revisión del código |
 | --- | --- |
@@ -298,7 +292,7 @@ Para compilar localmente usa `flutter build macos --release`. Verifica en el Mac
 
 Para desarrollo, desde la raíz con las dependencias Python instaladas ejecuta `python -m pytest`. En `src/lib`, ejecuta `flutter analyze` y `flutter test`. La [guía de evaluación](docs/evaluation.md) explica cómo comprobar recuperación y respuestas con una batería de casos. Las pruebas automáticas no sustituyen la comprobación en el dispositivo y con el proveedor de la instalación final.
 
-Los flujos actuales se describen en `.github/workflows/`: la compilación comprueba que se pueden construir el APK y la imagen, y el flujo de pruebas ejecuta las suites de Python y Flutter. El flujo de entrega usa el commit del tag: solo cuando haya terminado correctamente, comprueba en **Releases → Assets** que aparece `averia-vX.Y.Z.apk` y que las notas enlazan la imagen de ese mismo tag. Que exista un tag o el ZIP automático no demuestra que esos artefactos se hayan publicado.
+En `.github/workflows/`, **Compilación** valida la construcción del APK y la imagen; **Tests** ejecuta las suites de Python y Flutter. Al publicar la release, **Entrega de AverIA** toma el commit del tag y verifica que el tag coincide con la versión de `src/lib/pubspec.yaml`. Cuando termine, comprueba que **Assets** contiene `averia-v1.4.0.apk` y que las notas enlazan `ghcr.io/averia-dpg4/averia:v1.4.0`. Prueba la descarga con los permisos del destinatario y la conexión desde el móvil. El tag y el ZIP automático, por sí solos, no verifican ninguna de esas comprobaciones.
 
 ## Estructura del repositorio
 

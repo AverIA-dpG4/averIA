@@ -68,6 +68,8 @@ python -m src.evaluation.demo retrieval
 
 Hit@8 mide en qué proporción de las consultas aparece al menos un pasaje esperado entre los primeros ocho. MRR@8 promedia el inverso de la posición del primer acierto. Los casos sin pasaje esperado quedan fuera de esas métricas. El resultado imprime un JSON por caso y un resumen, incluido p50 y p95. La primera consulta de este proceso puede incluir la carga del modelo en RAM.
 
+Para evaluar **NFR1** del proyecto, ejecuta `python -m src.evaluation.demo retrieval --top-k 5` y registra el **Hit@5**; el Hit@8 por defecto no mide el mismo criterio.
+
 Para medir el chat real, crea una cuenta de prueba y usa el backend arrancado con un proveedor configurado:
 
 ```bash
@@ -75,6 +77,8 @@ python -m src.evaluation.demo chat --email evaluacion@example.com
 ```
 
 Pide la contraseña por terminal y abre un chat de prueba por caso. El modo chat llama al proveedor configurado en la API, afecta a su cuota y envía los pasajes recuperados según el flujo normal de AverIA. Usa `--url` si cambiaste el puerto y `--with-pdf` solo cuando hayas subido la revisión sintética del procedimiento. El resultado verifica estados, expresiones esperadas y citas. Revisa a mano la conclusión, las unidades y la aplicabilidad, especialmente cuando una respuesta compara versiones. Guarda varias ejecuciones con el mismo conjunto si quieres comparar modelos y revisa los fallos por caso.
+
+Para evaluar **NFR2**, mide de extremo a extremo desde el dispositivo físico con el proveedor y la red de la entrega. Los tiempos del evaluador de API y las pruebas simuladas no acreditan el cumplimiento del objetivo.
 
 Para ver cobertura del backend en un entorno de desarrollo:
 
