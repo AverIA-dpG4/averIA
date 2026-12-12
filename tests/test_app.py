@@ -106,3 +106,31 @@ def test_chat_preserves_citations_and_enforces_access_control(tmp_path, monkeypa
         assert opened.content == revision
         assert client.delete(f"/api/admin/documents/{file_id}", headers=other).status_code == 204
         assert client.get(managed_url, headers=other).status_code == 404
+
+
+
+def test_chat_abstains_without_sources_even_when_provider_unavailable(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "_retrieve_turn", lambda *args, **kwargs: [])
+    monkeypatch.setenv("AVERIA_ALLOWED_HOSTS", "testserver")
+    monkeypatch.delenv("AVERIA_WARM_EMBEDDINGS", raising=False)
+
+    def unavailable(*args, **kwargs):
+        raise AssertionError("El proveedor no se debe invocar sin fuentes.")
+
+    monkeypatch.setattr(api, "generate_answer", unavailable)
+    app = api.create_app(app_db=tmp_path / "averia.db", index_path=tmp_path / "index")
+    with TestClient(app) as client:
+        credentials = {"email": "taller@example.com", "password": "clave-de-prueba"}
+        assert client.post("/api/register", json={**credentials, "name": "Taller"}).status_code == 201
+        token = client.post("/api/login", json=credentials).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        chat = client.post("/api/conversations", json={}, headers=headers).json()
+        url = f"/api/conversations/{chat['id']}/messages"
+
+        reply = client.post(url, json={"content": "¿Qué significa HTM-9999?"}, headers=headers)
+        assert reply.status_code == 201
+        result = reply.json()
+        assert result["status"] == "insufficient_evidence"
+        item = result["assistant_message"]
+        assert item["sources"] == [] and item["model"] is None and item["error"] is None
+        assert client.get(url, headers=headers).json()[-1]["content"] == item["content"]

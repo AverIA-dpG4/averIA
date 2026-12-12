@@ -52,7 +52,7 @@ def test_chat_resolves_version_and_component_before_retrieval(tmp_path, monkeypa
 
     def find(content, *, vehicle_version, **_):
         queries.append((content, vehicle_version))
-        return []
+        return [{"chunk_id": "test-evidence", "doc_code": "HTM240-TEST-001"}]
 
     def answer(content, sources, history, *, vehicle_version):
         versions.append(vehicle_version)
@@ -88,9 +88,13 @@ def test_chat_resolves_version_and_component_before_retrieval(tmp_path, monkeypa
         assert greeting["assistant_message"]["content"].startswith("¡Hola!")
         assert greeting["assistant_message"]["sources"] == []
         assert greeting["assistant_message"]["model"] is None
+        assert send(path, "Hola, AverIA")["status"] == "answered"
+        capabilities = send(path, "AverIA, ¿qué puedes hacer?")
+        assert capabilities["status"] == "answered"
+        assert "ThermoDrive HTM-240" in capabilities["assistant_message"]["content"]
         assert not queries and not versions
         assert send(path, PUMP)["status"] == "needs_clarification"
-        assert send(path, "¡HOLA!")["status"] == "answered"
+        assert send(path, "Gracias por tu ayuda")["status"] == "answered"
         assert len(queries) == len(versions) == 1
         assert send(path, "1.0")["status"] == "answered"
         assert send(path, "V1.1")["status"] == "answered"

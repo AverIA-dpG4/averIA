@@ -33,6 +33,11 @@ REFERENTIAL_QUESTION = re.compile(
 GREETING_REPLY = "¡Hola! ¿En qué puedo ayudarte con tu ThermoDrive?"
 FAREWELL_REPLY = "¡Hasta luego! Si tienes otra consulta sobre tu ThermoDrive, aquí estaré."
 THANKS_REPLY = "¡De nada! Si tienes otra consulta sobre tu ThermoDrive, dime."
+CAPABILITIES_REPLY = (
+    "Puedo buscar códigos, componentes y procedimientos del ThermoDrive HTM-240, "
+    "explicar lo que documentan sus manuales y mostrarte las fuentes. "
+    "Dime qué quieres consultar y, si la conoces, la versión del vehículo."
+)
 SOCIAL_REPLIES = {
     "hola": GREETING_REPLY,
     "buenas": GREETING_REPLY,
@@ -44,12 +49,33 @@ SOCIAL_REPLIES = {
     "hasta luego": FAREWELL_REPLY,
     "gracias": THANKS_REPLY,
     "muchas gracias": THANKS_REPLY,
+    "gracias por tu ayuda": THANKS_REPLY,
+    "gracias por la ayuda": THANKS_REPLY,
+    "muchas gracias por tu ayuda": THANKS_REPLY,
+    "qué puedes hacer": CAPABILITIES_REPLY,
+    "que puedes hacer": CAPABILITIES_REPLY,
+    "qué sabes hacer": CAPABILITIES_REPLY,
+    "que sabes hacer": CAPABILITIES_REPLY,
+    "cómo me puedes ayudar": CAPABILITIES_REPLY,
+    "como me puedes ayudar": CAPABILITIES_REPLY,
+    "en qué me puedes ayudar": CAPABILITIES_REPLY,
+    "en que me puedes ayudar": CAPABILITIES_REPLY,
+    "cuáles son tus capacidades": CAPABILITIES_REPLY,
+    "cuales son tus capacidades": CAPABILITIES_REPLY,
+    "qué es averia": CAPABILITIES_REPLY,
+    "que es averia": CAPABILITIES_REPLY,
+    "qué es avería": CAPABILITIES_REPLY,
+    "que es avería": CAPABILITIES_REPLY,
 }
 
 
 def social_reply(content: str) -> str | None:
     normalized = " ".join(content.casefold().split()).strip(" ¡!¿?.,…")
-    return SOCIAL_REPLIES.get(normalized)
+    # Match the entire turn; never swallow a technical question after a greeting.
+    if reply := SOCIAL_REPLIES.get(normalized):
+        return reply
+    without_vocative = re.sub(r"^(?:aver[ií]a[\s,]+)|(?:[\s,]+aver[ií]a)$", "", normalized)
+    return SOCIAL_REPLIES.get(without_vocative.strip(" ¡!¿?.,…"))
 
 
 def technical_history(history: list[dict]) -> list[dict]:

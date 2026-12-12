@@ -330,6 +330,11 @@ def _prepare_reply(
     try:
         if reply := _check_revision_scope(turn, sources):
             return reply, 201
+        if not sources:
+            return {
+                "text": "No he encontrado información suficiente en la documentación para responder con seguridad.",
+                "status": "insufficient_evidence",
+            }, 201
         version = turn.versions[0] if len(turn.versions) == 1 else None
         return generate_answer(turn.question, sources, history, vehicle_version=version), 201
     except ModelConfigurationError:
