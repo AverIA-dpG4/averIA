@@ -459,9 +459,12 @@ def _notice_key(quote: str) -> str:
     return quote.strip().rstrip(".")
 
 
-def _remove_ollama_text_sections(text: str, *, has_criticality: bool, has_notices: bool) -> str:
+def _remove_ollama_text_sections(
+    text: str, *, has_criticality: bool, has_notices: bool,
+) -> tuple[str, list[str]]:
     lines = text.splitlines()
     kept = []
+    notice_candidates = []
     code_fence = ""
     index = 0
     while index < len(lines):
@@ -491,10 +494,19 @@ def _remove_ollama_text_sections(text: str, *, has_criticality: bool, has_notice
         if label == "avisos de seguridad":
             # A warning list may wrap onto indented lines. Numbered steps
             # and subsequent paragraphs belong to the answer body.
-            while not value.strip() and index < len(lines) and re.match(r"^ {0,3}[-*+][ \t]+", lines[index]):
+            if has_notices and value.strip():
+                notice_candidates.append(value.strip())
+            while not value.strip() and index < len(lines):
+                item = re.match(r"^ {0,3}[-*+][ \t]+(.+)", lines[index])
+                if not item:
+                    break
+                parts = [item[1]]
                 index += 1
                 while index < len(lines) and re.match(r"^ {2,}(?!\d+[.)][ \t])\S", lines[index]):
+                    parts.append(lines[index].strip())
                     index += 1
+                if has_notices:
+                    notice_candidates.append(" ".join(parts))
             drop = has_notices
         else:
             if not value.strip() and index < len(lines) and re.fullmatch(
@@ -508,7 +520,19 @@ def _remove_ollama_text_sections(text: str, *, has_criticality: bool, has_notice
         if not drop:
             kept.extend(lines[start:index])
 
-    return "\n".join(kept).strip()
+    return "\n".join(kept).strip(), notice_candidates
+
+
+def _complete_notice_units(excerpt: str) -> set[str]:
+    # Require a full list item, line, or sentence; an arbitrary fragment
+    # might omit a negation or condition present in its source.
+    units = set()
+    for line in excerpt.splitlines():
+        content = re.sub(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?", "", line).strip()
+        for candidate in (content, *re.split(r"(?<=[.!?])\s+", content)):
+            if candidate:
+                units.add(_notice_key(" ".join(candidate.split())))
+    return units
 
 
 def _format_ollama_answer(answer, text, question, sources, vehicle_version):
@@ -528,13 +552,32 @@ def _format_ollama_answer(answer, text, question, sources, vehicle_version):
             notices[quote] = source
             notice_keys.add(key)
 
+    if criticality or notices:
+        text, notice_candidates = _remove_ollama_text_sections(
+            text, has_criticality=bool(criticality), has_notices=bool(notices),
+        )
+        if notice_candidates:
+            # Merge distinct warnings only when the complete warning is
+            # traceable in a cited fragment. Keep unsupported prose out.
+            cited_units = {
+                number: _complete_notice_units(sources[number - 1]["excerpt"])
+                for number in dict.fromkeys(answer.citations)
+            }
+            for candidate in notice_candidates:
+                quote = " ".join(candidate.split()).strip("*_ ")
+                key = _notice_key(quote)
+                if not key or key in notice_keys:
+                    continue
+                source = next((number for number, units in cited_units.items() if key in units), None)
+                if source is not None:
+                    notices[quote] = source
+                    notice_keys.add(key)
+
     sections = []
     if criticality:
         sections.append("**Criticidad:** " + " · ".join(criticality))
     if notices:
         sections.append("**Avisos de seguridad**\n\n" + "\n".join(f"- {quote}" for quote in notices))
-    if sections:
-        text = _remove_ollama_text_sections(text, has_criticality=bool(criticality), has_notices=bool(notices))
     if text:
         sections.append(text)
     return "\n\n".join(sections), [*criticality.values(), *notices.values()]

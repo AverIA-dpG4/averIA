@@ -258,3 +258,32 @@ def test_rejects_malformed_or_unsupported_citations(response):
     with pytest.raises(llm.ModelProviderError) as error:
         llm._parse_model_answer(response, [SOURCE])
     assert error.value.code == "provider_invalid_response"
+
+
+
+def test_ollama_keeps_a_distinct_supported_warning_from_the_prose():
+    stop = "Suspender la prueba si aparece humo."
+    disconnect = "Desconectar la alimentación antes de tocar el conector."
+    source = {
+        "doc_code": "HTM240-SEG-001",
+        "excerpt": f"- {stop}\n- {disconnect}\n- No continuar con la prueba.",
+    }
+    answer = {
+        "status": "answered",
+        "text": (
+            f"## Avisos de seguridad\n\n- {stop}\n"
+            "- Desconectar la alimentación antes de tocar\n  el conector.\n"
+            "- Continuar con la prueba.\n\n1. Consulta el manual."
+        ),
+        "citations": [1],
+        "criticality": [],
+        "safety_notices": [{"source": 1, "quote": stop}],
+    }
+    _, rendered, cited = llm._parse_model_answer(
+        json.dumps(answer), [source], ollama_question="¿Qué precauciones corresponden?",
+    )
+    assert rendered.count(stop) == 1
+    assert rendered.count(disconnect) == 1
+    assert "Continuar con la prueba." not in rendered
+    assert "1. Consulta el manual." in rendered
+    assert cited == [source]
