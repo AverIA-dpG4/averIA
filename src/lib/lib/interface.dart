@@ -12,10 +12,12 @@ class Burbuja extends StatelessWidget {
     super.key,
     required this.mensaje,
     this.votar,
+    this.editarValoracion,
     this.abrirFuente,
   });
   final Datos mensaje;
   final ValueChanged<bool>? votar;
+  final VoidCallback? editarValoracion;
   final ValueChanged<Datos>? abrirFuente;
 
   @override
@@ -165,10 +167,11 @@ class Burbuja extends StatelessWidget {
                     ],
                   ),
                 ],
-                if (!delUsuario && votar != null) ...[
+                if (!delUsuario &&
+                    (votar != null || editarValoracion != null)) ...[
                   const SizedBox(height: 6),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       IconButton(
                         visualDensity: VisualDensity.compact,
@@ -180,7 +183,7 @@ class Burbuja extends StatelessWidget {
                           color: tema.colorScheme.secondary,
                         ),
                         icon: const Icon(Icons.thumb_up_outlined, size: 18),
-                        onPressed: () => votar!(true),
+                        onPressed: votar == null ? null : () => votar!(true),
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
@@ -192,8 +195,22 @@ class Burbuja extends StatelessWidget {
                           color: tema.colorScheme.error,
                         ),
                         icon: const Icon(Icons.thumb_down_outlined, size: 18),
-                        onPressed: () => votar!(false),
+                        onPressed: votar == null ? null : () => votar!(false),
                       ),
+                      if (editarValoracion != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: mensaje['is_useful'] is bool
+                              ? 'Editar valoración'
+                              : 'Añadir valoración con comentario',
+                          icon: Icon(
+                            mensaje['comment'] == null
+                                ? Icons.mode_comment_outlined
+                                : Icons.mode_comment,
+                            size: 18,
+                          ),
+                          onPressed: editarValoracion,
+                        ),
                     ],
                   ),
                 ],
@@ -219,6 +236,85 @@ class Burbuja extends StatelessWidget {
     if (inicio == null) return '';
     return fin != null && fin != inicio ? '· pp. $inicio–$fin' : '· p. $inicio';
   }
+}
+
+class EditorValoracion extends StatefulWidget {
+  const EditorValoracion({
+    super.key,
+    required this.util,
+    required this.comentario,
+  });
+
+  final bool? util;
+  final String? comentario;
+
+  @override
+  State<EditorValoracion> createState() => _EditorValoracionState();
+}
+
+class _EditorValoracionState extends State<EditorValoracion> {
+  late bool? _util = widget.util;
+  late final _comentario = TextEditingController(text: widget.comentario);
+
+  @override
+  void dispose() {
+    _comentario.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Valorar respuesta'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Útil'),
+              selected: _util == true,
+              onSelected: (_) => setState(() => _util = true),
+            ),
+            ChoiceChip(
+              label: const Text('No útil'),
+              selected: _util == false,
+              onSelected: (_) => setState(() => _util = false),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _comentario,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 1000,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(labelText: 'Comentario opcional'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: _util == null || _comentario.text.trim().runes.length > 1000
+            ? null
+            : () {
+                final comentario = _comentario.text.trim();
+                Navigator.of(context).pop((
+                  util: _util!,
+                  comentario: comentario.isEmpty ? null : comentario,
+                ));
+              },
+        child: const Text('Guardar valoración'),
+      ),
+    ],
+  );
 }
 
 Future<bool> confirmarAccion(

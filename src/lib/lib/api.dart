@@ -298,11 +298,16 @@ class AveriaApi {
     pdf: true,
   ) as Uint8List;
 
-  Future<void> feedback(Sesion sesion, int id, bool util) => _peticion(
+  Future<void> feedback(
+    Sesion sesion,
+    int id,
+    bool util, {
+    String? comentario,
+  }) => _peticion(
     'PUT',
     '/messages/$id/feedback',
     sesion: sesion,
-    datos: {'is_useful': util},
+    datos: {'is_useful': util, 'comment': comentario},
   );
 
   Future<List<Datos>> documentos(Sesion sesion) async => List<Datos>.from(

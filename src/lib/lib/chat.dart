@@ -279,11 +279,37 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _votar(Datos mensaje, bool util) async {
+    await _guardarValoracion(mensaje, util, mensaje['comment'] as String?);
+  }
+
+  Future<void> _editarValoracion(Datos mensaje) async {
+    final borrador = await showDialog<({bool util, String? comentario})>(
+      context: context,
+      builder: (_) => EditorValoracion(
+        util: mensaje['is_useful'] as bool?,
+        comentario: mensaje['comment'] as String?,
+      ),
+    );
+    if (!mounted || borrador == null) return;
+    await _guardarValoracion(mensaje, borrador.util, borrador.comentario);
+  }
+
+  Future<void> _guardarValoracion(
+    Datos mensaje,
+    bool util,
+    String? comentario,
+  ) async {
     final id = mensaje['id'] as int;
+    if (_ocupado || _votando.contains(id)) return;
     setState(() => _votando.add(id));
     try {
-      await _api.feedback(_sesion, id, util);
-      if (mounted) setState(() => mensaje['is_useful'] = util);
+      await _api.feedback(_sesion, id, util, comentario: comentario);
+      if (mounted) {
+        setState(() {
+          mensaje['is_useful'] = util;
+          mensaje['comment'] = comentario;
+        });
+      }
     } on ErrorApi catch (e) {
       _error(e);
     } finally {
@@ -568,6 +594,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                 votar: _votando.contains(id) || _ocupado
                                     ? null
                                     : (util) => _votar(mensaje, util),
+                                editarValoracion:
+                                    _votando.contains(id) || _ocupado
+                                    ? null
+                                    : () => _editarValoracion(mensaje),
                               );
                             },
                           ),
