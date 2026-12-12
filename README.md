@@ -1,221 +1,314 @@
-# **AverIA**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/lib/assets/icon/AverIA-Icon-Dark.png">
+    <img alt="Icono de AverIA" src="src/lib/assets/icon/AverIA-Icon-Light.png" width="104" height="104">
+  </picture>
+</p>
 
-[![Compilación](https://github.com/AverIA-dpG4/averIA/actions/workflows/compilacion.yml/badge.svg?branch=main&event=push)](https://github.com/AverIA-dpG4/averIA/actions/workflows/compilacion.yml)
-[![Tests](https://github.com/AverIA-dpG4/averIA/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/AverIA-dpG4/averIA/actions/workflows/tests.yml)
+<h1 align="center">AverIA</h1>
+<p align="center"><strong>Encuentra en el manual la respuesta a una avería y comprueba de dónde sale.</strong></p>
 
-Sistema de asistencia técnica y diagnóstico automotriz basado en generación aumentada por recuperación (RAG). El proyecto permite consultar la documentación técnica oficial del vehículo ThermoDrive HTM-240 en lenguaje natural, con respuestas apoyadas en fragmentos del manual y citas verificables.
+AverIA es un asistente de consulta para talleres. Puedes escribir una pregunta, un código de avería o el nombre de un componente del vehículo de demostración **ThermoDrive HTM-240**. La aplicación busca fragmentos de la documentación técnica según la versión del vehículo y los usa para preparar una respuesta. Desde el chat puedes abrir la página citada y leerla en el PDF original.
 
-## Sobre los ficheros base
+AverIA ayuda a localizar y contrastar información. No sustituye el diagnóstico del profesional, el manual del fabricante ni los procedimientos de seguridad del taller. Si la respuesta y el documento no coinciden, usa la fuente original.
 
-Todos los ficheros vacíos se deben subir por primera vez desde Main. Una vez subidos, se trabajará con ellos desde las ramas.
+## Índice
 
-## Sobre las librerías
+- [Empezar en el taller](#empezar-en-el-taller)
+- [Usar la aplicación](#usar-la-aplicación)
+- [Gestionar documentos](#gestionar-documentos)
+- [Instalar el servidor](#instalar-el-servidor)
+  - [A. Docker local con Gemini o Groq](#a-docker-local-con-gemini-o-groq)
+  - [B. Docker local con Ollama](#b-docker-local-con-ollama)
+  - [C. Cliente local y servidor con Gemini o Groq](#c-cliente-local-y-servidor-con-gemini-o-groq)
+  - [D. Cliente local y servidor con Ollama](#d-cliente-local-y-servidor-con-ollama)
+  - [Otras opciones para el servidor](#otras-opciones-para-el-servidor)
+- [Instalar el cliente por sistema](#instalar-el-cliente-por-sistema)
+- [Comprobar, actualizar y resolver problemas](#comprobar-actualizar-y-resolver-problemas)
+- [Estructura del repositorio](#estructura-del-repositorio)
 
-En el fichero requirements.txt se deben agregar las librerías que se utilicen. Se debe utilizar el mismo formato para todas las librerías agregadas. El objetivo del fichero es instalar todas las librerías con _pip install_.
+## Empezar en el taller
 
-## Guía de GIT y gestión de ramas
+Si alguien ya instaló el servidor, **no necesitas Docker, Python ni una clave de Gemini o Groq**. Solo necesitas la aplicación y la dirección que te dé el responsable de la instalación.
 
-### Básicos
+1. En Android, descarga el APK de confianza que te facilite tu organización. Si tienes permiso para consultar [Releases](https://github.com/AverIA-dpG4/averIA/releases), descarga el APK de la versión indicada en **Assets**. La versión `v1.3.0` tiene el archivo `averia-v1.3.0.apk`; el ZIP que GitHub llama **Source code** no es el instalador. En escritorio, si no te entregan una aplicación ya compilada, sigue [la preparación del cliente](#instalar-el-cliente-por-sistema).
+2. Abre AverIA. En la pantalla inicial, pulsa **URL del servidor**, pega la dirección completa (por ejemplo, `https://averia.example.org`) y pulsa **Guardar**. No añadas `/health` ni `/api`. Si tu organización usa una VPN, conéctala antes.
+3. Pulsa **¿No tienes cuenta? Registrarme** o inicia sesión si ya tienes una cuenta para ese servidor. La contraseña nueva debe tener al menos ocho caracteres.
+4. Abre **Nueva conversación**, selecciona la versión del vehículo si la conoces y escribe la primera consulta.
 
-#### **Para trabajar en tu rama:**
+**¿No tienes dirección del servidor?** Ve a [Instalar el servidor](#instalar-el-servidor) o pide a la persona que gestione los equipos del taller que lo configure. El APK no contiene un servidor propio.
 
-git add *fichero_por_añadir*
-**para subir todo a repositiorio local:**
-git add .
-git commit -m "información sobre los cambios"
-**para subir los cambios a la rama:**
-git push
-**para bajar cambios de repositorio remoto a local:**
-git pull
+## Usar la aplicación
 
-### Uso de ramas
+- **Preguntar.** Elige **V1.0**, **V1.1**, **V2.0** o **Todas** al abrir la conversación. Ejemplo: «¿Qué significa el código HTM-0142 en V2.0?». Si te pide la versión, puedes contestar «V2.0» en el mismo chat. También puedes iniciar una consulta desde las preguntas sugeridas.
+- **Verificar.** Despliega **Fuentes técnicas** debajo de la respuesta y pulsa **Abrir PDF** para consultar la página citada. Si el responsable retira o sustituye un documento, puede que una cita antigua ya no abra su PDF. Revisa siempre los valores y las instrucciones de seguridad en el manual.
+- **Volver a un chat.** Ábrelo en el historial. En **Opciones de conversación** puedes **Renombrar** o **Eliminar**. Eliminar lo retira de tu historial; no equivale a borrar el registro de auditoría. Puedes marcar una respuesta como útil o poco útil.
+- **Cambiar de servidor o cerrar sesión.** En **Perfil y ajustes** encontrarás ambas opciones. Al cambiar de servidor, vuelve a iniciar sesión: las cuentas y el historial pertenecen al servidor donde se crearon. **Usar valor de compilación** recupera la dirección original de esa instalación.
 
-**crear rama:**
-git branch *nombre-de-la-rama*
+## Gestionar documentos
 
-**crear rama y entrar en ella:**
-git checkout -b *nombre-de-la-rama*
+Esta sección requiere una cuenta de administrador. Los usuarios de taller no necesitan este permiso.
 
-**subir rama a github por primera vez:**
-git push -u origin *nombre-de-la-rama*
+1. Abre **Administración → Documentos → Añadir PDF**. Elige un PDF autorizado y con texto seleccionable, de hasta 20 MiB. El reconocimiento de texto de imágenes (OCR) no está habilitado. Para que el filtro por versión funcione, respeta la identificación, revisión y formato del corpus; subir un PDF arbitrario no garantiza que quede clasificado correctamente.
+2. Espera a que aparezca en la lista con sus fragmentos. Busca una referencia identificable desde un chat de prueba y revisa que la cita abre la página esperada.
+3. En **Opciones del PDF** puedes **Abrir PDF**, **Sustituir PDF** o **Eliminar PDF**. Usa **Sustituir** para actualizar un documento añadido y comprueba la revisión en una consulta nueva. El documento base no se administra desde esa lista.
+4. **Auditoría de conversaciones** permite revisar los registros desde una cuenta autorizada. Define quién puede consultarlos y durante cuánto tiempo se conservan.
 
-**cambiar de rama:**
-git checkout *nombre-de-la-rama*
-
-**actualiza con la rama principal (main):**
-git pull origin *main*
-
-**fusiona tu rama de trabajo:**
-git merge *nombre-de-la-rama*
-
-**ADVERTENCIA:** siempre hacer git pull en la rama en la que se va a trabajar antes de empezar
-
-## Ejecutar AverIA
-
-AverIA usa Flutter en `src/lib`, una API FastAPI en `src/api.py`, SQLite para cuentas y conversaciones, y Chroma para el índice documental. El modelo de embeddings se ejecuta en CPU. El proveedor de respuestas recibe la pregunta, el historial reciente y hasta ocho fragmentos pertinentes.
-
-### Arranque con un comando
-
-En Linux con Docker, Compose y Flutter disponibles, ejecuta desde la raíz:
+Para conceder el permiso inicial, registra primero al usuario desde AverIA. Después, solo quien opere ese servidor debe ejecutar, desde la raíz y con los mismos archivos Compose usados para arrancar:
 
 ```bash
-bash start.sh --build
+docker compose exec -T api python -m src.auth_routes admin@example.org
 ```
 
-El script solicita el proveedor, el modelo y la clave o URL si hace falta y espera a que la API esté lista antes de abrir Flutter. Usa `bash start.sh --configure` para cambiar el proveedor o el modelo y `bash start.sh --help` para ver las opciones. Tras la primera ejecución, basta con `bash start.sh`. Para ejecutar solo el backend, añade `--backend-only`. Con `--local` se usa Python 3.12 y el entorno `.venv312`.
+Sustituye el correo de ejemplo por el de la cuenta registrada. La persona deberá cerrar e iniciar sesión. En la variante Ollama con dos archivos Compose, añade al comando `-f compose.yaml -f compose.ollama.yaml` tras `docker compose`; con GHCR usa `-f compose.ghcr.yaml`.
 
-En macOS, configura Flutter y Xcode y genera el destino con `(cd src/lib && flutter create --platforms=macos .)`. En `src/lib/macos/Runner/DebugProfile.entitlements` y `Release.entitlements`, añade estas claves dentro de `<dict>` si no existen:
+## Instalar el servidor
 
-```xml
-<key>com.apple.security.network.client</key>
-<true/>
-<key>com.apple.security.files.user-selected.read-only</key>
-<true/>
-```
+El servidor aloja las cuentas, conversaciones e índice. Extrae y busca localmente; el generador de respuestas puede ser una API externa o un modelo instalado con Ollama. El cliente se conecta **al servidor AverIA**, nunca directamente al proveedor ni a Ollama.
 
-Así el cliente puede conectar con la API y leer el PDF elegido por el usuario. Consulta la [guía de Flutter para macOS](https://docs.flutter.dev/platform-integration/macos/building).
+| Modalidad | Dónde corre el backend | Dónde se genera la respuesta |
+| --- | --- | --- |
+| [A](#a-docker-local-con-gemini-o-groq) | En el propio ordenador, con Docker | En Gemini o Groq |
+| [B](#b-docker-local-con-ollama) | En el propio ordenador, con Docker | En Ollama del mismo ordenador |
+| [C](#c-cliente-local-y-servidor-con-gemini-o-groq) | En un servidor remoto | En Gemini o Groq |
+| [D](#d-cliente-local-y-servidor-con-ollama) | En un servidor remoto | En Ollama del servidor |
 
-En Windows, usa Docker Desktop con integración WSL 2 y ejecuta `bash start.sh --backend-only --build` en WSL. En PowerShell, abre la misma copia del proyecto y ejecuta:
+**Antes de empezar.** Instala Git, [Docker con Compose](https://docs.docker.com/compose/install/) y `curl` en la máquina que vaya a alojar la API. Compose debe aceptar `up --wait`. En Windows, usa Docker Desktop con integración WSL 2 y ejecuta los comandos de servidor en Bash dentro de WSL. En macOS, usa Docker Desktop. La imagen precompilada de este proyecto se genera para Linux amd64; en otras arquitecturas valida la construcción desde código o usa un servidor compatible.
 
-```powershell
-Set-Location src/lib
-flutter create --platforms=windows .
-flutter pub get
-flutter run -d windows
-```
-
-Configura Visual Studio con la carga de desarrollo de escritorio en C++ para Windows. Si cambiaste `AVERIA_PORT`, añade `--dart-define=AVERIA_API_URL=http://127.0.0.1:TU_PUERTO` al comando de Flutter.
-
-### Desplegar una release
-
-Para instalar el backend desde la imagen de GHCR y conectar el APK, sigue el [manual de despliegue](DEPLOY.md).
-
-### Backend con Docker Compose
-
-Requiere Docker con el complemento Compose. Si aún no tienes `.env`, créalo desde la raíz del proyecto:
+En los métodos desde código, usa una copia de la versión elegida del repositorio y ejecuta lo siguiente en su raíz. Si ya hay un `.env`, este comando lo conserva:
 
 ```bash
-cp .env.example .env
+git clone https://github.com/AverIA-dpG4/averIA.git
+cd averIA
+test -f .env || (umask 077; cp .env.example .env)
 ```
 
-En `.env`, selecciona un proveedor y configura su conexión.
+Si tu organización te entrega un ZIP del código en lugar de acceso a Git, descomprímelo, entra en la carpeta y ejecuta solo la última línea. Arranca únicamente una modalidad por puerto. La primera puesta en marcha descarga el modelo de búsqueda BGE-M3 si no está en caché, e indexa la documentación base. No borres volúmenes para solucionar una espera inicial.
 
-- `AVERIA_LLM_PROVIDER=groq` y `GROQ_API_KEY` usan GPT-OSS 20B. Consulta [las cuotas del plan gratuito](https://console.groq.com/docs/rate-limits).
-- Para Gemini, selecciona `AVERIA_LLM_PROVIDER=gemini`, añade `GEMINI_API_KEY` y elige el modelo en `AVERIA_GEMINI_MODEL`. Consulta [los términos adicionales de Google](https://aistudio.google.com/docs/terms) antes de ofrecer la app a usuarios del EEE.
-- Para usar tu propio servidor, consulta [Ollama en un servidor con GPU](#ollama-en-un-servidor-con-gpu).
+**Datos y privacidad.** Usa únicamente documentos y consultas que estés autorizado a procesar. Con Gemini o Groq, el proveedor externo recibe la consulta, contexto y fragmentos recuperados que se usan para la respuesta; elige Ollama cuando esos datos deban permanecer en tu infraestructura. Revisa el acceso a la máquina y a las copias de seguridad incluso con Ollama. Nunca compartas `.env` ni guardes la clave en Flutter. Para redistribuir un ZIP, un repositorio o una imagen verifica por separado los permisos del software, los recursos y los PDFs incluidos; el acceso al material no autoriza a publicarlo.
+
+### A. Docker local con Gemini o Groq
+
+En `.env`, selecciona **uno** de estos proveedores e introduce una clave válida en ese archivo:
+
+| Proveedor | Ajustes |
+| --- | --- |
+| Gemini | `AVERIA_LLM_PROVIDER=gemini`, `GEMINI_API_KEY` y `AVERIA_GEMINI_MODEL` con un identificador habilitado en tu cuenta. Consulta [modelos de Gemini](https://ai.google.dev/gemini-api/docs/models) y [sus condiciones](https://ai.google.dev/gemini-api/terms). |
+| Groq | `AVERIA_LLM_PROVIDER=groq`, `GROQ_API_KEY` y `AVERIA_GROQ_MODEL` con un identificador habilitado en tu cuenta, como el ejemplo de `.env.example` si sigue disponible. Consulta [modelos de Groq](https://console.groq.com/docs/models). |
 
 ```bash
-docker compose up --build -d
-docker compose logs -f api
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 1800 api
+curl -fsS http://127.0.0.1:8002/health
 ```
 
-La primera vez descarga BGE-M3 e indexa el manual base en CPU. Si el Hub muestra un aviso de descarga anónima, añade un token de lectura en `HF_TOKEN` en `.env` y recrea el contenedor. Tras una carga completa en la caché, puedes activar `HF_HUB_OFFLINE=1`. Esto solo deshabilita el acceso a Hugging Face. Groq o Gemini siguen necesitando conexión. El servidor precalienta BGE-M3 antes de aceptar peticiones. Cuando la API esté lista, `curl -fsS http://127.0.0.1:8002/health` devuelve `{"status":"ok"}`. Si cambias `AVERIA_PORT`, usa ese mismo puerto al arrancar Flutter. Compose conserva SQLite, los PDFs añadidos, el índice y la caché del modelo en volúmenes con nombre. Para detener el servicio y conservar los volúmenes, usa `docker compose down`.
+Cuando veas `{"status":"ok"}`, abre [el cliente](#instalar-el-cliente-por-sistema) en ese ordenador. En Linux, si ya tienes Flutter, `bash start.sh --build` es un atajo para configurar el proveedor, preparar el backend y abrir el cliente en una sola terminal. `bash start.sh --configure` vuelve a preguntar por el proveedor. En una instalación ya construida, el siguiente arranque normalmente no necesita `--build`.
 
-### Ollama en un servidor con GPU
+### B. Docker local con Ollama
 
-1. Instala Ollama en el servidor con la RTX y descarga un modelo local. `qwen2.5:7b` es el modelo de ejemplo y puedes cambiarlo por otro que tengas instalado. Si ejecutas Ollama en un contenedor, configura el acceso a la RTX según la [guía de Ollama para Docker con NVIDIA](https://docs.ollama.com/docker#nvidia-gpu).
+Esta variante añade un contenedor de Ollama sin publicar su puerto. Crea un archivo local `compose.ollama.yaml` junto a `compose.yaml`:
+
+```yaml
+services:
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  ollama_models:
+```
+
+En `.env`, añade o sustituye:
+
+```dotenv
+AVERIA_LLM_PROVIDER=ollama
+AVERIA_OLLAMA_URL=http://ollama:11434
+AVERIA_OLLAMA_MODEL=qwen2.5:7b
+```
+
+Arranca Ollama, descarga el modelo y levanta AverIA. Usa el mismo nombre de modelo en los dos sitios:
+
+```bash
+docker compose -f compose.yaml -f compose.ollama.yaml up -d ollama
+docker compose -f compose.yaml -f compose.ollama.yaml exec -T ollama ollama pull qwen2.5:7b
+docker compose -f compose.yaml -f compose.ollama.yaml up -d --build --wait --wait-timeout 1800 api
+curl -fsS http://127.0.0.1:8002/health
+```
+
+Abre [el cliente](#instalar-el-cliente-por-sistema) en el ordenador. Esta plantilla usa CPU salvo que configures y verifiques GPU. Una vez descargados BGE-M3 y el modelo de Ollama, la generación no necesita una API externa. Para operar sin Internet, conserva ambas cachés, verifica la instalación desconectada y usa `HF_HUB_OFFLINE=1` después de que BGE-M3 esté disponible.
+
+### C. Cliente local y servidor con Gemini o Groq
+
+1. Ejecuta los pasos de [A](#a-docker-local-con-gemini-o-groq) **en el servidor**, no en el equipo del taller.
+2. Mantén la API escuchando en el propio servidor y habilita [una conexión privada con HTTPS](#conexión-con-un-servidor-remoto), o usa el túnel SSH opcional si el cliente es de escritorio.
+3. En el ordenador o móvil del taller instala **solo el cliente**. Introduce la dirección del servidor. La clave del proveedor nunca va en el cliente.
+
+### D. Cliente local y servidor con Ollama
+
+1. Ejecuta los pasos de [B](#b-docker-local-con-ollama) **en el servidor**. En Linux con una GPU compatible, consulta la [guía de Ollama para Docker](https://docs.ollama.com/docker) y la [configuración de GPU de Compose](https://docs.docker.com/compose/how-tos/gpu-support/). Comprueba con `ollama ps` dentro del servicio que el modelo usa el acelerador; tener una GPU no implica que esté asignada al contenedor.
+2. Conecta [el cliente al servidor remoto](#conexión-con-un-servidor-remoto). El dispositivo del taller no instala Ollama ni descarga el modelo.
+3. Si Ollama ya está instalado nativamente en ese servidor Linux y escucha en `127.0.0.1:11434`, puedes reutilizarlo sin abrir el puerto. Usa `AVERIA_OLLAMA_URL=http://127.0.0.1:11434` en `.env` y, **en lugar** de los dos contenedores de B, guarda este archivo adicional como `compose.ollama-host.yaml`:
+
+   ```yaml
+   services:
+     api:
+       network_mode: host
+       ports: !reset []
+       command:
+         - sh
+         - -c
+         - >-
+           python -m src.main index --if-needed &&
+           exec python -m uvicorn src.api:app --host 127.0.0.1 --port 8002 --workers 1
+   ```
+
+   Solo para Docker Engine en Linux y [Compose compatible con `!reset`](https://docs.docker.com/reference/compose-file/merge/). El puerto `8002` debe estar libre en el anfitrión. Comprueba el modelo e inicia:
 
    ```bash
    ollama pull qwen2.5:7b
+   docker compose -f compose.yaml -f compose.ollama-host.yaml config --quiet
+   docker compose -f compose.yaml -f compose.ollama-host.yaml up -d --build --wait --wait-timeout 1800 api
+   curl -fsS http://127.0.0.1:8002/health
    ```
 
-2. Si el backend se conecta por red, configura `OLLAMA_HOST` en el servidor con su IP privada y el puerto `11434`. En Linux con systemd, ejecuta `sudo systemctl edit ollama.service` y añade este bloque con la IP del servidor. Después ejecuta `sudo systemctl restart ollama`.
+   Usa esa misma combinación de `-f` para conceder permisos, ver logs o detener el servicio. No expongas el puerto de Ollama para conectar el móvil: el móvil solo necesita AverIA.
 
-   ```ini
-   [Service]
-   Environment="OLLAMA_HOST=192.168.1.50:11434"
-   ```
+#### Conexión con un servidor remoto
 
-   Limita el acceso a ese puerto al backend por LAN o VPN, ya que el servicio de Ollama es accesible sin clave. Con el backend y Ollama instalados directamente en la misma máquina puedes usar `http://127.0.0.1:11434`. Si el backend está en Docker, usa una dirección del servidor alcanzable desde el contenedor. [Configuración de red de Ollama](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network)
+Usa un proxy HTTPS autorizado por tu organización o una red privada con [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve). Para Serve, con Tailscale operativo en el servidor y los dispositivos autorizados:
 
-3. En el `.env` de AverIA, pon la URL base del servidor.
-
-   ```dotenv
-   AVERIA_LLM_PROVIDER=ollama
-   AVERIA_OLLAMA_URL=http://192.168.1.50:11434
-   AVERIA_OLLAMA_MODEL=qwen2.5:7b
-   ```
-
-4. Arranca AverIA con `bash start.sh --build` o `bash start.sh --local`. Con Compose puedes comprobar desde el contenedor si la URL responde y el modelo aparece en el listado.
+1. En el backend debe responder `curl -fsS http://127.0.0.1:8002/health`. Ejecuta `tailscale serve status`. Si la ruta ya existe, reutilízala. Si no existe y el puerto está disponible, ejecuta en el servidor:
 
    ```bash
-   docker compose exec -T api python -c 'import os, urllib.request; print(urllib.request.urlopen(os.environ["AVERIA_OLLAMA_URL"].rstrip("/") + "/api/tags", timeout=5).read().decode())'
+   sudo tailscale serve --bg --https=8443 http://127.0.0.1:8002
+   tailscale serve status
    ```
 
-   Haz una pregunta en Flutter, abre sus fuentes técnicas y ejecuta `ollama ps` en el servidor para ver cuánto del modelo está en la GPU. Si aparece un tiempo de espera al cargarlo por primera vez, puedes precargarlo en el servidor con `ollama run qwen2.5:7b "Hola"`. [Uso de GPU y precarga en Ollama](https://docs.ollama.com/faq#how-can-i-tell-if-my-model-was-loaded-onto-the-gpu)
+2. Usa la URL exacta que devuelve el comando. Si aparece `400 Invalid host header`, añade su nombre DNS, sin `https://` ni puerto, a `AVERIA_ALLOWED_HOSTS`, sin quitar los valores actuales. Aplica de nuevo el mismo comando Compose de arranque. Las instalaciones desde código usan `.env`; la imagen publicada usa `averia-api.env`.
+3. Desde el dispositivo que vaya a usar AverIA, comprueba la URL de Serve con `/health` al final. Introduce después la URL base en **URL del servidor**. Autoriza en la red privada solo a los usuarios previstos. No uses Funnel para un despliegue privado.
 
-### Cliente Flutter
+**Alternativa de escritorio: túnel SSH.** Si ya tienes acceso SSH autorizado al servidor, deja abierto este túnel:
 
-Usa Flutter 3.44 o posterior con Dart 3.13 o posterior. En Linux, instala `zenity` o `kdialog` para seleccionar PDFs. Consulta la instalación de [Flutter para Linux](https://docs.flutter.dev/platform-integration/linux/setup) y de [Flutter con un SDK Android](https://docs.flutter.dev/platform-integration/android/setup). Ejecuta desde la raíz:
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18002:127.0.0.1:8002 usuario@servidor
+```
+
+Desde otra terminal, comprueba `curl -fsS http://127.0.0.1:18002/health`. Usa `http://127.0.0.1:18002` en un cliente debug, o como valor de compilación del cliente de escritorio cuando HTTP solo está permitido por loopback. El túnel deja de estar disponible al cerrar SSH. En un teléfono físico, `127.0.0.1` apunta al propio móvil: usa la dirección HTTPS del servidor en su lugar.
+
+### Otras opciones para el servidor
+
+**Imagen de una release.** Solo si las notas de [Releases](https://github.com/AverIA-dpG4/averIA/releases) enlazan una imagen accesible, copia `compose.ghcr.yaml` a una carpeta de despliegue. En su `.env`, configura `AVERIA_IMAGE` con la referencia exacta indicada y opcionalmente `AVERIA_PORT`. La imagen `ghcr.io/averia-dpg4/averia:v1.3.0` existe, pero **es privada**: necesitas permiso de lectura y autenticar Docker en GHCR. Que exista una release en GitHub no hace pública su imagen. Crea `averia-api.env` con las variables de **un** proveedor y `AVERIA_ALLOWED_HOSTS=127.0.0.1,localhost,10.0.2.2`, ampliadas si usas proxy. No pongas la clave en el `.env` de la imagen. Esta definición usa Linux amd64.
+
+```bash
+chmod 600 .env averia-api.env
+docker compose -f compose.ghcr.yaml config --quiet
+docker compose -f compose.ghcr.yaml pull api
+docker compose -f compose.ghcr.yaml up -d --wait --wait-timeout 1800 api
+curl -fsS http://127.0.0.1:8002/health
+```
+
+**Sin Docker, para desarrollo.** Con Python 3.12 y `curl` en Linux, prepara el mismo `.env` y ejecuta `bash start.sh --local --backend-only` desde la raíz. El script instala dependencias en `.venv312`, prepara el índice y deja la API en la terminal. Si Ollama está instalado en ese mismo equipo sin contenedor, usa `http://127.0.0.1:11434`. Esta variante no usa los volúmenes Docker: no esperes las mismas cuentas o conversaciones sin migrar los datos.
+
+## Instalar el cliente por sistema
+
+Si te han dado una aplicación y una URL, usa directamente [Empezar en el taller](#empezar-en-el-taller). Lo siguiente es para quien prepara la instalación. Para reproducir la compilación, usa **Flutter 3.50.0**, la misma versión que fijan los flujos de GitHub. El mínimo declarado en `pubspec.yaml` no garantiza que otra versión del SDK acepte el fichero de dependencias bloqueadas. Si falla la resolución, comprueba primero `flutter --version`; no regeneres el lockfile para instalar una release.
+
+| Sistema | Estado del destino en esta revisión del código |
+| --- | --- |
+| Linux | Destino de escritorio incluido; compila desde código. |
+| Android | Destino incluido; el flujo de release prepara APK cuando se completa correctamente. |
+| Windows | Destino regenerable con Flutter; no se incluye un instalador Windows ni se presupone validación en equipo real. |
+| macOS | Destino regenerable con Flutter; no se incluye un DMG ni se presupone validación en equipo real. |
+| iOS y navegador | No son destinos de entrega de este repositorio. |
+
+### Linux
+
+Prepara [Flutter para Linux](https://docs.flutter.dev/platform-integration/linux/setup). Para seleccionar PDFs, instala `zenity` o `kdialog`. En una copia del código y con el servidor ya iniciado:
 
 ```bash
 cd src/lib
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter run -d linux
 ```
 
-En el emulador oficial de Android, el cliente en modo debug usa por defecto `http://10.0.2.2:8002`. Obtén el ID con `flutter devices` y arranca con `flutter run -d ID_DEL_EMULADOR`.
+Para compilar un ejecutable: `flutter build linux --release`. Distribuye el directorio `bundle` completo que muestra Flutter, no solo el binario. Sin una dirección HTTPS remota, el destino de escritorio compilado es `http://127.0.0.1:8002` por defecto. Si necesitas otro puerto local en release, pasa `--dart-define=AVERIA_API_URL=http://127.0.0.1:TU_PUERTO` al compilar y después elige **Usar valor de compilación** si había una dirección guardada.
 
-Abre **URL del servidor** en la pantalla de acceso o en **Perfil y ajustes**. Introduce el dominio o la IP, con puerto si hace falta. Por ejemplo, `averia.ejemplo:8443` se interpreta como HTTPS. Añade el prefijo del proxy si lo hay y omite el sufijo `/api`, que añade la app. **Usar valor de compilación** recupera el destino de `--dart-define=AVERIA_API_URL=...`. La app conserva el destino elegido al reiniciarse y pide iniciar sesión cuando cambia de servidor.
+### Android
 
-El APK de la demo admite HTTP explícito hacia loopback y direcciones IPv4 privadas literales. En el móvil, introduce `http://192.168.1.23:8002` con la IP del equipo que sirve el backend en la misma red Wi-Fi. Usa una cuenta de prueba y una red de confianza.
+- **Teléfono físico:** usa un APK de confianza, habilita la instalación desde esa aplicación solo si Android la pide y retira el permiso cuando termines. Usa HTTPS en la red autorizada. Que se instale el APK no prueba que pueda llegar al servidor.
+- **Desde código:** prepara el [SDK de Android para Flutter](https://docs.flutter.dev/platform-integration/android/setup) y ejecuta:
 
-Compose publica por defecto en loopback. Para la demo con un móvil físico, añade a `.env` estos valores con la IP local del equipo que ejecuta Docker y aplica el cambio con `docker compose up -d`.
+  ```bash
+  cd src/lib
+  flutter doctor
+  flutter pub get --enforce-lockfile
+  flutter build apk --release
+  ```
 
-```dotenv
-AVERIA_BIND_IP=192.168.1.23
-AVERIA_ALLOWED_HOSTS=127.0.0.1,localhost,10.0.2.2,192.168.1.23
+  El APK se genera en `src/lib/build/app/outputs/flutter-apk/app-release.apk`, visto desde la raíz. La configuración actual de Gradle usa firma de depuración también en release; no se presenta como distribución de producción. Una actualización sobre una instalación existente requiere que ambas se firmen con la misma clave.
+- **Emulador oficial:** `flutter devices`, luego `flutter run -d ID_DEL_EMULADOR` desde `src/lib`. En debug, `http://10.0.2.2:8002` llega al anfitrión del emulador. No uses esa dirección en un móvil físico.
+- **Usa HTTPS en el teléfono.** La opción de compilación `AVERIA_ALLOW_LOCAL_HTTP` modifica la validación de Flutter, pero no cambia por sí sola el bloqueo de tráfico sin cifrar de Android. No des por válido HTTP en el APK de release.
+
+### Windows
+
+Instala [Flutter para Windows](https://docs.flutter.dev/platform-integration/windows/setup) y Visual Studio con la carga de desarrollo para escritorio en C++. La API corre en el servidor remoto o en Docker mediante WSL 2; estos comandos son **en PowerShell** en Windows, no dentro de WSL:
+
+```powershell
+Set-Location src/lib
+if (-not (Test-Path windows)) { flutter create --platforms=windows . }
+flutter pub get --enforce-lockfile
+flutter run -d windows
 ```
 
-Comprueba desde el móvil que responde `http://192.168.1.23:8002/health`. Si Docker corre dentro de WSL2 en modo NAT, usa un puerto del anfitrión alcanzable por el móvil. En el emulador oficial puedes mantener Compose en loopback y usar `http://10.0.2.2:8002`.
+Para una prueba de compilación nativa usa `flutter build windows --release`. Si la API corre en WSL, prueba primero desde Windows que su dirección responde a `/health`. Usa la dirección HTTPS del servidor si no está en el equipo.
 
-Para compilar localmente el APK de demo desde `src/lib`:
+### macOS
+
+Prepara [Flutter y Xcode para macOS](https://docs.flutter.dev/platform-integration/macos/setup). En la copia del cliente:
 
 ```bash
-flutter build apk --release --dart-define=AVERIA_ALLOW_LOCAL_HTTP=true
+cd src/lib
+test -d macos || flutter create --platforms=macos .
 ```
 
-En un APK release compilado sin esa opción, usa HTTPS con un certificado válido para el dominio o IP del servidor.
+Dentro de `<dict>` de `macos/Runner/DebugProfile.entitlements` y `macos/Runner/Release.entitlements`, añade las claves siguientes solo si no existen:
 
-Registra un usuario desde Flutter. Si debe administrar documentos, ejecuta desde la raíz:
+```xml
+<key>com.apple.security.network.client</key><true/>
+<key>com.apple.security.files.user-selected.read-only</key><true/>
+```
 
 ```bash
-docker compose exec api python -m src.auth_routes administrador@example.com
+flutter pub get --enforce-lockfile
+flutter run -d macos
 ```
 
-Cierra la sesión y vuelve a entrar. La pestaña Documentos permite añadir, sustituir o retirar PDFs incorporados por un administrador. El manual consolidado se protege como base del corpus. Indica la versión del vehículo al crear un chat si la conoces. Las citas de cada respuesta incluyen el código del documento, su página y el fragmento conservado en el historial.
+Para compilar localmente usa `flutter build macos --release`. Verifica en el Mac de destino tanto la conexión como el selector y visor de PDF. No confundas una compilación local con una aplicación firmada, notarizada y distribuible.
 
-En el chat, abre **Fuentes técnicas** y elige **Abrir PDF** para consultar la página citada. El visor necesita que el PDF original y el fragmento de la cita sigan disponibles en el servidor. En **Administración → Documentos**, pulsa el nombre de un PDF añadido o elige **Abrir PDF** en sus opciones para leerlo desde la primera página.
+## Comprobar, actualizar y resolver problemas
 
-Edita la lista de preguntas en [sugerencias.json](src/lib/assets/sugerencias.json). La aplicación mezcla la lista al iniciar sesión y muestra hasta cuatro sugerencias por grupo. Usa **Ver otras preguntas** para cambiar de grupo. Vuelve a lanzar Flutter después de editar el archivo.
+1. **Conectividad:** abre la URL del servidor con `/health` desde el dispositivo que vaya a usar la app. Debes ver `{"status":"ok"}`. Esto no comprueba el proveedor de respuestas.
+2. **Recorrido completo:** inicia sesión, pregunta por un código conocido para una versión concreta, abre el PDF desde **Fuentes técnicas** y verifica el fragmento y la página. Con una cuenta de prueba de administrador, añade un PDF autorizado, vuelve a preguntar y confirma que se puede abrir.
+3. **Si solo falla el chat:** comprueba que la clave del proveedor sigue activa, que ese modelo está habilitado o, con Ollama, descargado y accesible desde el backend. Revisa `docker compose logs --tail=80 api` con los mismos archivos `-f` de arranque. No compartas logs con datos de taller o credenciales.
+4. **El móvil no conecta:** revisa la VPN y la dirección HTTPS; `localhost` y `10.0.2.2` no son la dirección del servidor en un teléfono físico. Un código 400 de host se corrige en `AVERIA_ALLOWED_HOSTS`; si el navegador no llega a `/health`, resuelve primero la red o el certificado.
+5. **No se encuentra una cita:** confirma que el PDF tiene texto seleccionable, que la versión del vehículo coincide y que el documento sigue disponible. Si se ha sustituido, repite la búsqueda en una conversación nueva.
+6. **Actualizaciones:** haz copia de SQLite, los documentos añadidos y el índice/persistencia antes de cambiar de versión; consérvalos juntos. Actualizar solo el backend no requiere reinstalar el APK si la API sigue siendo compatible. No uses `docker compose down -v` para apagar el servidor; borra volúmenes. Usa `docker compose down` con los mismos archivos de arranque.
 
-### Backend local sin Docker
+Para desarrollo, desde la raíz con las dependencias Python instaladas ejecuta `python -m pytest`. En `src/lib`, ejecuta `flutter analyze` y `flutter test`. La [guía de evaluación](docs/evaluation.md) explica cómo comprobar recuperación y respuestas con una batería de casos. Las pruebas automáticas no sustituyen la comprobación en el dispositivo y con el proveedor de la instalación final.
 
-Usa Python 3.12. Estos comandos son para Linux:
+Los flujos actuales se describen en `.github/workflows/`: la compilación comprueba que se pueden construir el APK y la imagen, y el flujo de pruebas ejecuta las suites de Python y Flutter. El flujo de entrega usa el commit del tag: solo cuando haya terminado correctamente, comprueba en **Releases → Assets** que aparece `averia-vX.Y.Z.apk` y que las notas enlazan la imagen de ese mismo tag. Que exista un tag o el ZIP automático no demuestra que esos artefactos se hayan publicado.
 
-```bash
-python3.12 -m venv .venv312
-.venv312/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
-.venv312/bin/python -m pip install -r requirements.txt
-.venv312/bin/python -m src.main index --if-needed
-.venv312/bin/python -m uvicorn src.api:app --host 127.0.0.1 --port 8002 --workers 1
-```
+## Estructura del repositorio
 
-En Windows, crea el entorno con `py -3.12 -m venv .venv312` y usa `.venv312\Scripts\python.exe`. Copia `.env.example` a `.env` y configura el proveedor igual que para Docker. Para dar permisos administrativos en local, ejecuta `.venv312/bin/python -m src.auth_routes administrador@example.com`.
-
-### Corpus, mantenimiento y pruebas
-
-- El directorio `data/raw` contiene el material original y se incluye en la imagen Docker. Conserva los PDFs de trabajo incorporados desde la aplicación y su índice juntos en el volumen de estado.
-- Los PDFs gestionados deben ajustarse al formato del corpus. La búsqueda resuelve la revisión vigente por código de documento y versión del vehículo. Si una revisión nueva se aplica solo a V2.0, una revisión anterior sigue disponible para V1.0 y V1.1 si declara esa compatibilidad. Este cálculo también se aplica a los índices existentes.
-- En un chat con **Todas las versiones**, AverIA pide la versión si el documento solicitado tiene revisiones distintas según el vehículo. También puedes pedir una revisión concreta o comparar versiones. Una repregunta como «¿y en V2.0?» conserva el tema de la consulta anterior.
-- Ejecuta `.venv312/bin/python -m src.main search "¿Qué significa HTM-0142?" --version V2.0` para comprobar la recuperación en local. Utiliza el mismo índice que la API. Para reindexar un servicio en funcionamiento, detén primero el proceso que lo usa.
-- Si tienes datos previos, guarda una copia de `data/app` y `data/processed` antes de migrar. Los volúmenes Docker empiezan vacíos. El módulo de SQLite conserva y amplía el esquema actual de `data/app/averia.db`.
-- Desde la raíz, ejecuta `.venv312/bin/python -m pytest`. Desde `src/lib`, ejecuta `flutter analyze` y `flutter test`. Para medir la calidad de recuperación, utiliza [la guía de evaluación](docs/evaluation.md).
-
-La guía de [evaluación](docs/evaluation.md) incluye la batería de regresión del ThermoDrive y los comandos para medir la recuperación y las respuestas.
-
-## Ensayar y preparar una release
-
-Los pull requests hacia `main` y los ensayos manuales comprueban Flutter, guardan el APK en **Artifacts** y compilan la imagen Linux amd64. El parámetro manual `allow_local_http` permite ensayar el APK con o sin HTTP local. Los APK de la demo permiten HTTP local. La variable de Actions `AVERIA_API_URL` es opcional y contiene la URL por defecto de compilación.
-
-Para entregar una versión, actualiza `version` en `src/lib/pubspec.yaml` y publica una GitHub Release cuyo tag coincida con esa versión (por ejemplo, `vX.Y.Z` para `X.Y.Z+N`). El commit del tag debe contener el workflow. GitHub ofrece automáticamente el ZIP del código fuente. Una vez superados los tests y la compilación, Actions publica la imagen del backend en GHCR con el tag de la release, adjunta `averia-vX.Y.Z.apk` y añade el enlace al paquete a las notas existentes. La publicación de la release requiere que el repositorio permita añadir adjuntos después de publicarla. Gradle utiliza actualmente una firma de debug para el APK release. Los runners nuevos pueden firmar con claves distintas, por lo que actualizar una instalación previa requiere usar la misma clave.
+| Ruta | Contenido |
+| --- | --- |
+| `src/lib/` | Cliente Flutter: acceso, chat, ajustes de servidor, visor PDF y administración. `assets/icon/` contiene las variantes del icono. |
+| `src/api.py`, `src/auth_routes.py`, `src/database/` | API FastAPI, autenticación, permisos y persistencia SQLite. |
+| `src/ingest.py`, `src/chunking.py`, `src/indexing.py` | Lectura de PDFs con PyMuPDF/PyMuPDF4LLM, división en fragmentos y construcción del índice. |
+| `src/search.py`, `src/chat_context.py`, `src/llm.py` | Búsqueda, versión y contexto de la conversación, y conexión con los proveedores de respuestas. |
+| `data/raw/`, `data/evaluation/` | Material de demostración e insumos de evaluación, según la autorización de distribución aplicable. |
+| `tests/`, `src/lib/test/`, `docs/evaluation.md` | Pruebas de Python y Flutter, y metodología de evaluación. |
+| `Dockerfile`, `compose.yaml`, `compose.ghcr.yaml`, `start.sh`, `.env.example` | Construcción, puesta en marcha y configuración del backend. |
+| `.github/workflows/` | Pruebas, compilación y publicación de artefactos. |
